@@ -1,0 +1,19 @@
+[00:00:04] Me: Okay, let's start. Two things today, the billing release and the support backlog.
+[00:00:11] Speaker 1: Billing is nearly done. I wanted to ship on Thursday.
+[00:00:17] Speaker 2: Thursday is risky, the invoice export still fails for customers with more than one currency.
+[00:00:26] Speaker 1: Right. I can fix the export by Monday, but then someone has to retest it.
+[00:00:34] Speaker 2: I'll retest it on Tuesday morning.
+[00:00:39] Me: Then let's move the release from Thursday to next Wednesday. Everyone fine with that?
+[00:00:46] Speaker 1: Yes, Wednesday.
+[00:00:48] Speaker 2: Fine.
+[00:00:52] Speaker 1: Should we also switch the payment provider while we're in there?
+[00:00:58] Me: No, not now. That's a separate project, let's not touch it this quarter.
+[00:01:06] Speaker 2: Support backlog. We have about a hundred and forty open tickets, twice what we had in October.
+[00:01:15] Me: What's driving it?
+[00:01:17] Speaker 2: Mostly password resets. The reset email lands in spam.
+[00:01:24] Speaker 1: Somebody should check the email domain settings.
+[00:01:29] Me: Agreed, that needs to happen this week.
+[00:01:34] Speaker 2: Do we want to hire another support person?
+[00:01:39] Me: I don't know yet. Let's see the numbers after the email fix.
+[00:01:46] Me: I'll write to the customers about the new release date today.
+[00:01:52] Speaker 1: Great, thanks. Bye.

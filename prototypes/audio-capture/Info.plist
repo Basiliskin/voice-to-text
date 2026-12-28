@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.voice-to-text.capture-prototype</string>
+  <key>CFBundleName</key><string>Capture Prototype</string>
+  <key>CFBundleExecutable</key><string>audio-capture-prototype</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.4</string>
+  <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Records your side of the meeting. Audio stays on this Mac.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Records the meeting app's sound. Audio stays on this Mac.</string>
+</dict></plist>

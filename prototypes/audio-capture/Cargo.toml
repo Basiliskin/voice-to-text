@@ -1,0 +1,17 @@
+[package]
+name = "audio-capture-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+block2 = "0.6.2"
+hound = "3.5.1"
+objc2 = "0.6.4"
+objc2-av-foundation = "0.3.2"
+objc2-core-audio = "0.3.2"
+objc2-core-audio-types = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-foundation = "0.3.2"
+rtrb = "0.3"

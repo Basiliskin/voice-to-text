@@ -1,0 +1,66 @@
+# voice-to-text: specification
+
+A macOS menu bar app, written in Rust, that records meetings and turns them
+into a transcript and a summary entirely on the Mac. Agreed on 2026-12-27.
+Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
+
+## Constraints
+
+- For the author's own Macs, built and signed on each one. No distribution.
+- Apple silicon with **16 GB RAM** is the design target.
+- macOS 14.4 or later (Core Audio process taps).
+- No network use except a model download the user starts.
+
+## Decisions
+
+| Area | Decision |
+|---|---|
+| Start and stop | When a listed app starts using the microphone, ask whether to record. When it stops, ask whether to stop; with no answer in about a minute, stop. Manual controls and a global hotkey always work. |
+| Capture | Microphone and meeting app on two separate tracks. All system sound is a selectable fallback. |
+| Echo | Raw tracks are never altered. Echo is removed during processing, using the Others Track as reference. "Me" lines that nearly repeat a simultaneous "Others" line are dropped. |
+| Languages | English, Russian, Hebrew. One main language per meeting, detected automatically, with a manual override. |
+| Speech model | Whisper large-v3-turbo (q8) for English and Russian, ivrit-ai's turbo fine-tune for Hebrew, through whisper.cpp in a separate worker process. The general model picks the language once per meeting, from speech only, among the three. |
+| Speech preparation | Even out loudness, detect speech, transcribe only the detected parts. Required: without it Whisper invents text during silence and quiet speakers are lost. |
+| Speakers | "Me" plus numbered speakers, named by hand in the meeting folder. |
+| Summary model | Gemma 4 E4B, 4-bit GGUF, run by a `llama-server` child process bound to localhost, with output forced into a JSON schema. |
+| Summary format | Overview, topics, decisions, action items (owner, due date, timestamp), open questions. English by default, override per meeting. The prompt is an editable file. |
+| Summary safety | Every decision and action item cites a timestamp. One that does not exist is marked "unverified". Missing owners and dates are "not stated". Empty sections say "none". |
+| Long meetings | Summarized in sections, then merged. |
+| Processing | Starts automatically when memory and battery allow and nothing is recording. "Process now", "Pause" and "Retry" in the menu. |
+| Memory | Speech and summary models never run together; each is unloaded after its job. |
+| Storage | One plain folder per meeting in `~/Meetings`, with a metadata file. No database. |
+| Retention | Audio becomes Opus after processing; the original goes only once the Opus file is verified readable. After 90 days audio is listed as expired and deleted **only after the user confirms**. "Keep" exempts a meeting. Transcripts and summaries stay. |
+| Configuration | One TOML file: paths, models, app list, hotkey, limits. |
+
+## Processing steps
+
+`transcribe -> separate speakers -> summarize -> compress`
+
+Each step saves its result in the meeting folder. A restart continues after the
+last finished step, and a re-run repeats only the steps that depend on what
+changed. A failed step never deletes audio.
+
+## Structure
+
+| Crate | Contains |
+|---|---|
+| `core` | Domain, use cases, and the interfaces they need. No macOS or model code. |
+| `adapters` | Core Audio, meeting detection, Whisper, speaker separation, `llama-server`, files |
+| `app` | Menu bar app |
+| `cli` | Command line tool, including re-running a step with another model |
+
+An interface exists only for something we expect to swap (models) or that tests
+must replace (audio, clock, files).
+
+## Order of work
+
+1. Prototype: audio capture (`prototypes/audio-capture`).
+2. Prototype: model quality in all three languages within 16 GB.
+3. Recorder. 4. Transcript. 5. Summary. 6. Detection, retention, full CLI.
+7. Numbered speakers.
+
+## Out of scope
+
+Live captions, calendar access, built-in viewer, summary templates, app-level
+encryption, distribution to others. Later, maybe: recognizing speakers across
+meetings.

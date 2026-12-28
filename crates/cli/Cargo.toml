@@ -1,0 +1,20 @@
+[package]
+name = "voice-to-text-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "voice-to-text"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+ctrlc = { version = "3", features = ["termination"] }
+voice-to-text-adapters.workspace = true
+voice-to-text-core.workspace = true
+
+[lints]
+workspace = true

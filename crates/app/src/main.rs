@@ -1,0 +1,8 @@
+//! Menu bar app. The menu only shows the recorder's state and passes on clicks.
+
+mod menu_bar;
+mod recorder;
+
+fn main() -> anyhow::Result<()> {
+    menu_bar::run(recorder::Recorder::new(voice_to_text_adapters::load_config()?))
+}

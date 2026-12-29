@@ -1,5 +1,8 @@
-use anyhow::{Context, Result, bail};
+use crate::compression::{compress, compressed};
+use anyhow::{Context, Result, bail, ensure};
+use jiff::ZonedDateTime;
 use std::{
+    fmt,
     fs::{self, File, TryLockError},
     io::BufWriter,
     path::{Path, PathBuf},
@@ -14,6 +17,20 @@ const ME: &str = "me.wav";
 const OTHERS: &str = "others.wav";
 const TRANSCRIPT: &str = "transcript.md";
 const SUMMARY: &str = "summary.md";
+
+/// Audio of one Meeting that is past its retention period.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldAudio {
+    pub folder: PathBuf,
+    pub bytes: u64,
+}
+
+impl fmt::Display for OldAudio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = self.folder.file_name().unwrap_or_default().to_string_lossy();
+        write!(f, "{name} ({:.0} MB)", (self.bytes as f64 / 1e6).max(1.0))
+    }
+}
 
 /// One plain folder per Meeting.
 pub struct FileStore {
@@ -59,6 +76,40 @@ impl FileStore {
         let mut folders = self.finished_without(SUMMARY)?;
         folders.retain(|folder| folder.join(TRANSCRIPT).exists());
         Ok(folders)
+    }
+
+    /// Transcribed meetings whose audio still has its full size, oldest first.
+    pub fn uncompressed(&self) -> Result<Vec<PathBuf>> {
+        let folders = self.meetings()?.into_iter().map(|(folder, _)| folder);
+        Ok(folders.filter(|f| f.join(TRANSCRIPT).exists() && [ME, OTHERS].iter().any(|t| f.join(t).exists())).collect())
+    }
+
+    pub fn compress_audio(&self, folder: &Path) -> Result<()> {
+        ensure!(self.load(folder)?.status != MeetingStatus::Recording, "this meeting is still being recorded");
+        [ME, OTHERS]
+            .iter()
+            .map(|track| folder.join(track))
+            .filter(|track| track.exists())
+            .try_for_each(|t| compress(&t))
+    }
+
+    /// Never includes a meeting without a transcript: its audio is all there is.
+    pub fn old_audio(&self, now: &ZonedDateTime, keep_days: u32) -> Result<Vec<OldAudio>> {
+        let old = |(folder, meeting): (PathBuf, Meeting)| {
+            let bytes = audio_files(&folder).iter().filter_map(|file| fs::metadata(file).ok()).map(|m| m.len()).sum();
+            let finished = meeting.status != MeetingStatus::Recording && folder.join(TRANSCRIPT).exists();
+            (finished && bytes > 0 && meeting.is_expired(now, keep_days)).then_some(OldAudio { folder, bytes })
+        };
+        Ok(self.meetings()?.into_iter().filter_map(old).collect())
+    }
+
+    /// Deletes for good. Only for audio whose deletion the user has confirmed.
+    pub fn delete_audio(&self, folder: &Path) -> Result<()> {
+        ensure!(folder.join(TRANSCRIPT).exists(), "{} has no transcript, its audio is kept", folder.display());
+        for file in audio_files(folder).iter().filter(|file| file.exists()) {
+            fs::remove_file(file).with_context(|| format!("cannot delete {}", file.display()))?;
+        }
+        Ok(())
     }
 
     fn finished_without(&self, file: &str) -> Result<Vec<PathBuf>> {
@@ -131,7 +182,11 @@ impl MeetingLibrary for FileStore {
     }
 
     fn tracks(&self, folder: &Path) -> TrackFiles {
-        TrackFiles { me: folder.join(ME), others: folder.join(OTHERS) }
+        let track = |name: &str| {
+            let wav = folder.join(name);
+            if wav.exists() { wav } else { compressed(&wav) }
+        };
+        TrackFiles { me: track(ME), others: track(OTHERS) }
     }
 
     fn save_transcript(&self, folder: &Path, transcript: &Transcript) -> Result<()> {
@@ -146,6 +201,11 @@ impl MeetingLibrary for FileStore {
     fn save_summary(&self, folder: &Path, summary: &Summary) -> Result<()> {
         replace(&folder.join(SUMMARY), &summary.to_string())
     }
+}
+
+fn audio_files(folder: &Path) -> [PathBuf; 4] {
+    let (me, others) = (folder.join(ME), folder.join(OTHERS));
+    [compressed(&me), compressed(&others), me, others]
 }
 
 /// Written aside and renamed, so a crash cannot leave half a file.
@@ -223,6 +283,40 @@ mod tests {
         let summary = Summary::check(voice_to_text_core::Language::English, Default::default(), "");
         store.save_summary(&folder, &summary).unwrap();
         assert!(store.unsummarized().unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_old_transcribed_audio_is_offered_and_deleted() {
+        let root = tempfile::tempdir().unwrap();
+        let store = FileStore::new(root.path());
+        let add = |name: &str, started_at: &str, keep: bool, transcript: bool| {
+            let folder = root.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            let mut meeting = meeting();
+            meeting.started_at = format!("{started_at}T14:30:00+02:00[Asia/Jerusalem]").parse().unwrap();
+            meeting.keep = keep;
+            meeting.finish(5);
+            store.save(&folder, &meeting).unwrap();
+            fs::write(folder.join("me.caf"), "12345").unwrap();
+            fs::write(folder.join(OTHERS), "123").unwrap();
+            if transcript {
+                fs::write(folder.join(TRANSCRIPT), "text").unwrap();
+            }
+            folder
+        };
+        let old = add("old", "2026-01-01", false, true);
+        add("kept", "2026-01-01", true, true);
+        let untranscribed = add("untranscribed", "2026-01-01", false, false);
+        add("recent", "2026-12-01", false, true);
+        let offered = || store.old_audio(&meeting().started_at, 90).unwrap();
+        assert_eq!(offered(), [OldAudio { folder: old.clone(), bytes: 8 }]);
+
+        store.delete_audio(&old).unwrap();
+        assert!(offered().is_empty());
+        assert!(audio_files(&old).iter().all(|file| !file.exists()));
+        assert!(old.join(TRANSCRIPT).exists() && old.join(MEETING_FILE).exists());
+        assert!(store.delete_audio(&untranscribed).is_err());
+        assert!(untranscribed.join(OTHERS).exists());
     }
 
     #[test]

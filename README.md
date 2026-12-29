@@ -12,8 +12,8 @@ summary, entirely on your Mac. No account, no cloud. Written in Rust.
 - Keeps everything as plain files in `~/Meetings`.
 
 **Status: early.** It has been tested with simulated meetings and played audio, not
-yet with long real calls. Not built yet: a hotkey, smaller audio files, automatic cleanup, and telling the other speakers apart. The
-plan is in [docs/spec.md](docs/spec.md).
+yet with long real calls. Not built yet: a hotkey, and telling the other speakers
+apart. The plan is in [docs/spec.md](docs/spec.md).
 
 > **Ask before you record.** In many places, recording a conversation without
 > everyone's consent is illegal. The app does not tell the other participants.
@@ -56,7 +56,7 @@ WhatsApp, Telegram or Chrome), or all sound if there is none. Each meeting is a 
 |---|---|
 | `summary.md` | Overview, topics, decisions, action items, open questions |
 | `transcript.md` | What was said, by "Me" and "Others" |
-| `me.wav`, `others.wav` | Your microphone, and the meeting app's sound |
+| `me.caf`, `others.caf` | Your microphone, and the meeting app's sound. `.wav` until processed |
 | `meeting.toml` | Start, duration, source and status |
 
 An hour of speech takes roughly 6 minutes to transcribe and 2 to summarize on an
@@ -78,7 +78,9 @@ Recordings are **not encrypted** by the app, so turn on FileVault.
 
 - If the selected microphone is itself an aggregate device (made in Audio MIDI
   Setup), both tracks stay silent. The app shows a warning.
-- Audio takes about 700 MB per hour and is never deleted by the app.
+- Audio takes about 700 MB per hour while recording. After the transcript is written it
+  is compressed to roughly 30 MB. Audio older than 90 days is deleted only when you
+  confirm it.
 - With Chrome, sound from every tab is recorded, not only the meeting.
 - One main language per meeting.
 

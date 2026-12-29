@@ -29,7 +29,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | Processing | Starts automatically when memory and battery allow and nothing is recording. "Process Waiting Meetings" in the menu also retries failed ones. |
 | Memory | Speech and summary models never run together; each is unloaded after its job. |
 | Storage | One plain folder per meeting in `~/Meetings`, with a metadata file. No database. |
-| Retention | Audio becomes Opus after processing; the original goes only once the Opus file is verified readable. After 90 days audio is listed as expired and deleted **only after the user confirms**. "Keep" exempts a meeting. Transcripts and summaries stay. |
+| Retention | Audio becomes Opus (32 kbit/s, in CAF files, by macOS's own converter) after processing; the original goes only once the Opus file is verified readable. After 90 days audio is listed as expired and deleted **only after the user confirms**. "Keep" exempts a meeting. Transcripts and summaries stay. |
 | Configuration | One TOML file: paths, models, app list, hotkey, limits. |
 
 ## Processing steps

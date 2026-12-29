@@ -59,6 +59,9 @@ pub struct Meeting {
     /// English unless the user sets another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary_language: Option<Language>,
+    /// Set by the user to never have the audio offered for deletion.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep: bool,
     pub source: Source,
 }
 
@@ -70,6 +73,7 @@ impl Meeting {
             duration_seconds: None,
             language: None,
             summary_language: None,
+            keep: false,
             source,
         }
     }
@@ -77,6 +81,12 @@ impl Meeting {
     pub fn finish(&mut self, duration_seconds: u64) {
         self.status = MeetingStatus::Recorded;
         self.duration_seconds = Some(duration_seconds);
+    }
+
+    /// Whether the audio is older than the retention period.
+    pub fn is_expired(&self, now: &ZonedDateTime, keep_days: u32) -> bool {
+        let age = now.timestamp().as_second() - self.started_at.timestamp().as_second();
+        !self.keep && age > i64::from(keep_days) * 24 * 60 * 60
     }
 
     /// For example "2026-12-27 1430 Zoom".
@@ -104,6 +114,16 @@ mod tests {
     fn falls_back_to_all_sound() {
         let running = [process("us.zoom.xos", false), process("com.apple.VoiceMemos", true)];
         assert_eq!(choose_source(&Config::default().meeting_apps, &running), Source::AllSound);
+    }
+
+    #[test]
+    fn audio_expires_unless_kept() {
+        let at = |time: &str| format!("{time}T14:30:00+02:00[Asia/Jerusalem]").parse::<ZonedDateTime>().unwrap();
+        let mut meeting = Meeting::begin(Source::AllSound, at("2026-01-01"));
+        assert!(!meeting.is_expired(&at("2026-01-31"), 30));
+        assert!(meeting.is_expired(&at("2026-02-01"), 30));
+        meeting.keep = true;
+        assert!(!meeting.is_expired(&at("2027-01-01"), 30));
     }
 
     #[test]

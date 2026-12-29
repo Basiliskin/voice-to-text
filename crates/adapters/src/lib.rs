@@ -2,6 +2,7 @@
 
 mod audio;
 mod clock;
+mod compression;
 mod config;
 mod llama;
 mod models;
@@ -13,4 +14,4 @@ pub use clock::SystemClock;
 pub use config::{load_config, load_prompt};
 pub use llama::LlamaServer;
 pub use speech::Whisper;
-pub use store::FileStore;
+pub use store::{FileStore, OldAudio};

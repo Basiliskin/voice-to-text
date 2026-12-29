@@ -1,6 +1,5 @@
 use anyhow::Result;
 use std::{
-    path::Path,
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
@@ -9,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use voice_to_text_adapters::{CoreAudio, FileStore, SystemClock};
-use voice_to_text_core::{AudioCapture, Config, MeetingApp, RecordingStatus, Source, choose_source, record_meeting};
+use voice_to_text_core::{AudioCapture, Config, RecordingStatus, Source, choose_source, record_meeting};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
@@ -46,12 +45,8 @@ impl Recorder {
         lock(&self.state).clone()
     }
 
-    pub fn meetings_dir(&self) -> &Path {
-        &self.config.meetings_dir
-    }
-
-    pub fn meeting_apps(&self) -> &[MeetingApp] {
-        &self.config.meeting_apps
+    pub fn config(&self) -> &Config {
+        &self.config
     }
 
     /// Does nothing unless idle. Without a source, takes the app that is using the microphone.

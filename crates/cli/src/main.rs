@@ -10,7 +10,8 @@ use std::{
 };
 use voice_to_text_adapters::{CoreAudio, FileStore, LlamaServer, SystemClock, Whisper, load_config, load_prompt};
 use voice_to_text_core::{
-    AudioCapture, Config, DEFAULT_PROMPT, Source, choose_source, record_meeting, summarize_meeting, transcribe_meeting,
+    AudioCapture, Clock, Config, DEFAULT_PROMPT, Source, choose_source, record_meeting, summarize_meeting,
+    transcribe_meeting,
 };
 
 /// Records meetings on this Mac.
@@ -36,7 +37,11 @@ enum Command {
     Transcribe { folders: Vec<PathBuf> },
     /// Write the summary of the given meeting folders, or of all transcripts that have none yet
     Summarize { folders: Vec<PathBuf> },
-    /// Transcribe and then summarize
+    /// Make the audio of the given meeting folders small, or of all that have a transcript
+    Compress { folders: Vec<PathBuf> },
+    /// List audio past its retention period and delete it if you agree
+    DeleteOldAudio,
+    /// Transcribe, summarize and compress
     Process { folders: Vec<PathBuf> },
     /// Print the built-in summary prompt, as a start for your own
     Prompt,
@@ -53,9 +58,12 @@ fn main() -> Result<()> {
         Command::Process { folders } => {
             // One kind of model after the other, never both in memory. Meetings that
             // could be transcribed get their summary even if others failed.
-            let transcribed = transcribe(&config, folders.clone());
-            summarize(&config, folders).and(transcribed)
+            let results =
+                [transcribe(&config, folders.clone()), summarize(&config, folders.clone()), compress(&config, folders)];
+            results.into_iter().collect()
         }
+        Command::Compress { folders } => compress(&config, folders),
+        Command::DeleteOldAudio => delete_old_audio(&config),
         Command::Prompt => {
             print!("{DEFAULT_PROMPT}");
             Ok(())
@@ -122,6 +130,34 @@ fn summarize(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
         let summary = summarize_meeting(&store, &model, &prompt, folder)?;
         Ok(format!("summary in {:?}", summary.language))
     })
+}
+
+fn compress(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
+    let store = FileStore::new(&config.meetings_dir);
+    if folders.is_empty() {
+        folders = store.uncompressed()?;
+    }
+    for_each(&folders, |folder| store.compress_audio(folder).map(|()| "audio compressed".into()))
+}
+
+fn delete_old_audio(config: &Config) -> Result<()> {
+    let store = FileStore::new(&config.meetings_dir);
+    let old = store.old_audio(&SystemClock::default().today(), config.keep_audio_days)?;
+    if old.is_empty() {
+        println!("No audio is older than {} days.", config.keep_audio_days);
+        return Ok(());
+    }
+    old.iter().for_each(|audio| println!("{audio}"));
+    println!("\nTranscripts and summaries stay. The audio cannot be recovered.\nType \"delete\" to delete it:");
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if answer.trim() != "delete" {
+        println!("Nothing was deleted.");
+        return Ok(());
+    }
+    old.iter().try_for_each(|audio| store.delete_audio(&audio.folder))?;
+    println!("Deleted.");
+    Ok(())
 }
 
 /// Reports each result. One broken meeting does not hold up the others.

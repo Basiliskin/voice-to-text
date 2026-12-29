@@ -10,6 +10,8 @@ pub struct Config {
     pub meetings_dir: PathBuf,
     /// In order of preference, when several use the microphone at once.
     pub meeting_apps: Vec<MeetingApp>,
+    /// Older audio is offered for deletion.
+    pub keep_audio_days: u32,
     pub speech_models: SpeechModels,
     pub summary_model: ModelFile,
     /// The program from llama.cpp that runs the summary model.
@@ -62,6 +64,7 @@ impl Default for Config {
                 app("Telegram", "com.tdesktop.Telegram"),
                 app("Chrome", "com.google.Chrome"),
             ],
+            keep_audio_days: 90,
             speech_models: SpeechModels::default(),
             summary_model: model("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
             // Apps started from Finder do not know Homebrew's folder, so the full path is needed.

@@ -76,6 +76,7 @@ These are the defaults, except that the list of apps is shortened. Setting
 `meeting_apps` replaces the whole built-in list.
 
     meetings_dir = "~/Meetings"
+    keep_audio_days = 90
     meeting_apps = [{ name = "Zoom", bundle_prefix = "us.zoom." }]
     summary_model = { repo = "unsloth/gemma-4-E4B-it-GGUF", file = "gemma-4-E4B-it-Q4_K_M.gguf" }
     llama_server = "/opt/homebrew/bin/llama-server"
@@ -101,9 +102,17 @@ Stop with Ctrl-C. macOS asks for audio access for the terminal instead of the ap
 
 ## Freeing disk space
 
-Audio takes about 700 MB per hour. Once you are happy with the transcript, you can
-delete `me.wav` and `others.wav`. The text stays, but the meeting can no longer be
-transcribed again.
+Audio takes about 700 MB per hour while recording. Once a transcript exists, it is
+compressed to roughly 30 MB per hour. The original goes only after the compressed copy
+was read back and compared with it.
+
+Audio older than 90 days is never deleted by itself. The menu then shows **Delete Old
+Audio**, which lists the meetings and asks first. `voice-to-text delete-old-audio` does
+the same in a terminal. Transcripts and summaries stay, and a meeting without a
+transcript is never offered. Without its audio, a meeting cannot be transcribed again.
+
+To keep the audio of one meeting for good, add `keep = true` above `source` in its
+`meeting.toml`. To change the 90 days, set `keep_audio_days` in the settings.
 
 ## Updating
 

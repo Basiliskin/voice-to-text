@@ -1,4 +1,5 @@
 use crate::{
+    old_audio,
     processor::Processor,
     prompt::{Prompt, Question},
     recorder::{Recorder, State},
@@ -19,10 +20,11 @@ use std::{
     cell::{Cell, RefCell},
     time::{Duration, Instant},
 };
-use voice_to_text_adapters::CoreAudio;
-use voice_to_text_core::{AudioCapture, MeetingDetector, Source, Suggestion};
+use voice_to_text_adapters::{CoreAudio, FileStore, OldAudio, SystemClock};
+use voice_to_text_core::{AudioCapture, Clock, MeetingDetector, Source, Suggestion};
 
 const DETECTION_INTERVAL: Duration = Duration::from_secs(1);
+const OLD_AUDIO_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 pub fn run(recorder: Recorder) -> Result<()> {
     let main_thread = MainThreadMarker::new().context("must run on the main thread")?;
@@ -38,6 +40,8 @@ struct Widgets {
     icon: Retained<NSStatusItem>,
     status: Retained<NSMenuItem>,
     toggle: Retained<NSMenuItem>,
+    /// Hidden while there is no old audio.
+    delete_old_audio: Retained<NSMenuItem>,
 }
 
 struct Ivars {
@@ -49,6 +53,7 @@ struct Ivars {
     started: Instant,
     last_detection: Cell<Option<Instant>>,
     prompt: RefCell<Option<Prompt>>,
+    last_look_for_old_audio: Cell<Option<Instant>>,
     widgets: Widgets,
     shown: RefCell<Option<Labels>>,
 }
@@ -107,14 +112,23 @@ define_class!(
 
         #[unsafe(method(openMeetings:))]
         fn open_meetings(&self, _: Option<&AnyObject>) {
-            let folder = self.ivars().recorder.meetings_dir();
+            let folder = &self.ivars().recorder.config().meetings_dir;
             let _ = std::fs::create_dir_all(folder);
             let _ = std::process::Command::new("/usr/bin/open").arg(folder).spawn();
+        }
+
+        #[unsafe(method(deleteOldAudio:))]
+        fn delete_old_audio(&self, _: Option<&AnyObject>) {
+            let store = FileStore::new(&self.ivars().recorder.config().meetings_dir);
+            old_audio::offer_to_delete(self.mtm(), &store, &self.old_audio());
+            self.ivars().last_look_for_old_audio.set(None);
+            self.look_for_old_audio();
         }
 
         #[unsafe(method(tick:))]
         fn tick(&self, _: Option<&AnyObject>) {
             self.detect_meetings();
+            self.look_for_old_audio();
             self.show_state();
         }
     }
@@ -134,24 +148,29 @@ impl Delegate {
         let toggle = item("", Some(sel!(toggleRecording:)), "r");
         let process = item("Process Waiting Meetings", Some(sel!(process:)), "p");
         let open = item("Open Meetings Folder", Some(sel!(openMeetings:)), "o");
+        let delete_old_audio = item("", Some(sel!(deleteOldAudio:)), "");
+        delete_old_audio.setHidden(true);
         // No target: the app itself handles it.
         let quit = item("Quit", Some(sel!(terminate:)), "q");
 
         let menu = NSMenu::new(main_thread);
-        for entry in [&status, &toggle, &NSMenuItem::separatorItem(main_thread), &process, &open, &quit] {
+        for entry in
+            [&status, &toggle, &NSMenuItem::separatorItem(main_thread), &process, &open, &delete_old_audio, &quit]
+        {
             menu.addItem(entry);
         }
         let icon = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         icon.setMenu(Some(&menu));
 
-        let widgets = Widgets { icon, status, toggle: toggle.clone() };
-        let detector = RefCell::new(MeetingDetector::new(recorder.meeting_apps().to_vec()));
+        let widgets = Widgets { icon, status, toggle: toggle.clone(), delete_old_audio: delete_old_audio.clone() };
+        let detector = RefCell::new(MeetingDetector::new(recorder.config().meeting_apps.clone()));
         let this = Self::alloc(main_thread).set_ivars(Ivars {
             recorder,
             detector,
             started: Instant::now(),
             last_detection: Cell::default(),
             prompt: RefCell::default(),
+            last_look_for_old_audio: Cell::default(),
             processor: RefCell::default(),
             wants_processing: Cell::new(true), // meetings left over from last time
             widgets,
@@ -162,6 +181,7 @@ impl Delegate {
             toggle.setTarget(Some(&this));
             process.setTarget(Some(&this));
             open.setTarget(Some(&this));
+            delete_old_audio.setTarget(Some(&this));
             let timer =
                 NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(0.5, &this, sel!(tick:), None, true);
             // Common modes keep the time running while the menu is open.
@@ -202,6 +222,25 @@ impl Delegate {
         }
     }
 
+    fn old_audio(&self) -> Vec<OldAudio> {
+        let config = self.ivars().recorder.config();
+        let store = FileStore::new(&config.meetings_dir);
+        store.old_audio(&SystemClock::default().today(), config.keep_audio_days).unwrap_or_default()
+    }
+
+    /// Only shows the menu item. Deleting takes a click and a confirmation.
+    fn look_for_old_audio(&self) {
+        let ivars = self.ivars();
+        if ivars.last_look_for_old_audio.get().is_some_and(|last| last.elapsed() < OLD_AUDIO_INTERVAL) {
+            return;
+        }
+        ivars.last_look_for_old_audio.set(Some(Instant::now()));
+        let count = self.old_audio().len();
+        let item = &ivars.widgets.delete_old_audio;
+        item.setTitle(&NSString::from_str(&format!("Delete Old Audio ({count})…")));
+        item.setHidden(count == 0);
+    }
+
     /// Recording always goes first: it cannot be repeated, processing can.
     fn drive_processor(&self, state: &State) -> Processing {
         let ivars = self.ivars();
@@ -227,7 +266,7 @@ impl Delegate {
         if ivars.shown.borrow().as_ref() == Some(&labels) {
             return;
         }
-        let Widgets { icon, status, toggle } = &ivars.widgets;
+        let Widgets { icon, status, toggle, .. } = &ivars.widgets;
         if let Some(button) = icon.button(self.mtm()) {
             button.setTitle(&NSString::from_str(&labels.icon));
         }

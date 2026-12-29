@@ -1,3 +1,4 @@
+use crate::compression::{COMPRESSED, decompress};
 use anyhow::{Context, Result, ensure};
 use std::path::Path;
 use voice_to_text_core::SAMPLE_RATE;
@@ -6,9 +7,20 @@ use voice_to_text_core::SAMPLE_RATE;
 pub const RATE: usize = 16_000;
 const FACTOR: usize = SAMPLE_RATE as usize / RATE;
 
-/// Loads a stored track at 16 kHz. Converts while reading, because an hour at the full
-/// rate would take 700 MB of memory.
+/// Loads a stored track at 16 kHz.
 pub fn load(path: &Path) -> Result<Vec<f32>> {
+    if path.extension().is_none_or(|extension| extension != COMPRESSED) {
+        return load_wav(path);
+    }
+    let folder = tempfile::tempdir()?;
+    let wav = folder.path().join("track.wav");
+    decompress(path, &wav)?;
+    load_wav(&wav)
+}
+
+/// Converts while reading, because an hour at the full
+/// rate would take 700 MB of memory.
+fn load_wav(path: &Path) -> Result<Vec<f32>> {
     let mut reader = hound::WavReader::open(path).with_context(|| format!("cannot open {}", path.display()))?;
     let spec = reader.spec();
     ensure!(

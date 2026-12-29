@@ -10,6 +10,12 @@ pub struct Config {
     pub meetings_dir: PathBuf,
     /// In order of preference, when several use the microphone at once.
     pub meeting_apps: Vec<MeetingApp>,
+    /// Starts and stops recording from any app. Empty for none.
+    pub hotkey: String,
+    /// On battery below this, processing waits.
+    pub min_battery_percent: u8,
+    /// With less than this, processing waits. The summary model needs almost all of the default.
+    pub min_free_memory_gb: f64,
     /// Older audio is offered for deletion.
     pub keep_audio_days: u32,
     pub speech_models: SpeechModels,
@@ -64,6 +70,9 @@ impl Default for Config {
                 app("Telegram", "com.tdesktop.Telegram"),
                 app("Chrome", "com.google.Chrome"),
             ],
+            hotkey: "Ctrl+Alt+Cmd+R".into(),
+            min_battery_percent: 30,
+            min_free_memory_gb: 6.0,
             keep_audio_days: 90,
             speech_models: SpeechModels::default(),
             summary_model: model("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),

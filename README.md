@@ -12,8 +12,7 @@ summary, entirely on your Mac. No account, no cloud. Written in Rust.
 - Keeps everything as plain files in `~/Meetings`.
 
 **Status: early.** It has been tested with simulated meetings and played audio, not
-yet with long real calls. Not built yet: a hotkey, and telling the other speakers
-apart. The plan is in [docs/spec.md](docs/spec.md).
+yet with long real calls. Not built yet: telling the other speakers apart. The plan is in [docs/spec.md](docs/spec.md).
 
 > **Ask before you record.** In many places, recording a conversation without
 > everyone's consent is illegal. The app does not tell the other participants.
@@ -46,7 +45,7 @@ Then:
 
 When a call begins, a small window asks whether to record it. When the call ends, it
 asks whether to stop, and stops after a minute without an answer. You can also start and
-stop at any time from ◉ in the menu bar. The first time, macOS asks for access to the
+stop at any time from ◉ in the menu bar, or with Ctrl-Option-Command-R in any app. The first time, macOS asks for access to the
 microphone and to system audio. The transcript and summary follow by themselves.
 
 The app records the meeting app that is using the microphone (Zoom, Teams, Slack,

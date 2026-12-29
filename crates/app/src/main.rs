@@ -1,5 +1,7 @@
 //! Menu bar app. The menu only shows the recorder's state and passes on clicks.
 
+mod hotkey;
+mod interval;
 mod menu_bar;
 mod old_audio;
 mod processor;

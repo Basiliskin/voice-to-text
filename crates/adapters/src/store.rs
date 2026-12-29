@@ -84,6 +84,11 @@ impl FileStore {
         Ok(folders.filter(|f| f.join(TRANSCRIPT).exists() && [ME, OTHERS].iter().any(|t| f.join(t).exists())).collect())
     }
 
+    /// Whether any meeting still needs a transcript, a summary or compression.
+    pub fn has_unprocessed(&self) -> Result<bool> {
+        Ok(!self.untranscribed()?.is_empty() || !self.unsummarized()?.is_empty() || !self.uncompressed()?.is_empty())
+    }
+
     pub fn compress_audio(&self, folder: &Path) -> Result<()> {
         ensure!(self.load(folder)?.status != MeetingStatus::Recording, "this meeting is still being recorded");
         [ME, OTHERS]

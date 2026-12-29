@@ -11,12 +11,14 @@ anyhow.workspace = true
 block2 = "0.6.2"
 hound = "3.5.1"
 jiff.workspace = true
+libc = "0.2"
 objc2 = "0.6.4"
 objc2-av-foundation = "0.3.2"
 objc2-core-audio = "0.3.2"
 objc2-core-audio-types = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-foundation = "0.3.2"
+objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "ps"] }
 rtrb = "0.3"
 serde.workspace = true
 # The model writes fields in the order of the schema.

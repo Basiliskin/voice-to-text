@@ -15,7 +15,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 | Area | Decision |
 |---|---|
-| Start and stop | When a listed app starts using the microphone, ask whether to record. When it stops, ask whether to stop; with no answer in about a minute, stop. Manual controls and a global hotkey always work. |
+| Start and stop | When a listed app starts using the microphone, ask whether to record. When it stops, ask whether to stop; with no answer in about a minute, stop. Manual controls and a global hotkey (Ctrl-Option-Command-R by default) always work. |
 | Capture | Microphone and meeting app on two separate tracks. All system sound is a selectable fallback. |
 | Echo | Raw tracks are never altered. "Me" lines that nearly repeat a simultaneous "Others" line are dropped. An adaptive echo canceller was built and removed: in simulated meetings it never helped, and with loud echo it muted real speech. |
 | Languages | English, Russian, Hebrew. One main language per meeting, detected automatically, with a manual override. |
@@ -26,7 +26,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | Summary format | Overview, topics, decisions, action items (owner, due date, timestamp), open questions. English by default, override per meeting. The prompt is an editable file. |
 | Summary safety | Every decision and action item cites a timestamp. One that does not exist is marked "unverified". Missing owners and dates are "not stated". Empty sections say "none". |
 | Long meetings | Summarized in parts of about 15 minutes, then merged. |
-| Processing | Starts automatically when memory and battery allow and nothing is recording. "Process Waiting Meetings" in the menu also retries failed ones. |
+| Processing | Starts automatically when nothing is recording, at least 6 GB of memory is free and the battery, if in use, is at 30% or more. Stops if the battery falls below that. "Process Waiting Meetings" in the menu starts at once whatever the conditions, and also retries failed ones. |
 | Memory | Speech and summary models never run together; each is unloaded after its job. |
 | Storage | One plain folder per meeting in `~/Meetings`, with a metadata file. No database. |
 | Retention | Audio becomes Opus (32 kbit/s, in CAF files, by macOS's own converter) after processing; the original goes only once the Opus file is verified readable. After 90 days audio is listed as expired and deleted **only after the user confirms**. "Keep" exempts a meeting. Transcripts and summaries stay. |

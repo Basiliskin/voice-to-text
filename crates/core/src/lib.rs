@@ -1,5 +1,6 @@
 //! Domain and use cases. No macOS, file system or model code belongs here.
 
+mod conditions;
 mod config;
 mod detection;
 mod language;
@@ -12,6 +13,7 @@ mod summary;
 mod transcribing;
 mod transcript;
 
+pub use conditions::{Conditions, Obstacle};
 pub use config::{Config, ModelFile, SpeechModels};
 pub use detection::{MeetingDetector, Suggestion};
 pub use language::Language;

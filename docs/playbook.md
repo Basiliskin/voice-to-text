@@ -35,7 +35,11 @@ About 10 seconds after the app lets go of the microphone, the window asks whethe
 Without an answer, recording stops a minute later. Some apps may also let go of the
 microphone while you are muted: choose **Keep Recording** then.
 
-If you start from the menu instead, wait until the meeting app is using the microphone.
+**Ctrl-Option-Command-R** starts and stops recording from any app. It is the R key's place on
+the keyboard that counts, so it also works while typing Russian or Hebrew. The menu bar
+shows whether it is recording.
+
+If you start from the menu or with the hotkey instead, wait until the meeting app is using the microphone.
 Before that, the app cannot tell which one it is and records all sound. A recording of all
 sound is only stopped by hand.
 
@@ -61,6 +65,8 @@ replaces the summary, `transcribe` the transcript, and `process` both.
 | "a model is missing" | Run the `hf download` command from the message, then choose **Process Waiting Meetings** |
 | "llama-server is missing" | `brew install llama.cpp`, or set `llama_server` in the settings |
 | "the summary model did not start" | Read the log file named in the message. Often there is too little free memory: close large apps and try again |
+| "Processing waits" | The battery is low or memory is short. It starts by itself once that changes. **Process Waiting Meetings** starts it now |
+| "Hotkey … is used by another app" | Set another `hotkey` in the settings |
 | Processing failed | The menu shows the reason. **Process Waiting Meetings** tries again |
 | A track is silent | Check System Settings > Privacy & Security > Microphone, and Screen & System Audio Recording |
 | Both tracks are silent | Select a normal microphone, not an aggregate device |
@@ -77,6 +83,9 @@ These are the defaults, except that the list of apps is shortened. Setting
 
     meetings_dir = "~/Meetings"
     keep_audio_days = 90
+    hotkey = "Ctrl+Alt+Cmd+R"       # "" for none
+    min_battery_percent = 30        # processing waits below this, unless plugged in
+    min_free_memory_gb = 6.0        # processing waits below this
     meeting_apps = [{ name = "Zoom", bundle_prefix = "us.zoom." }]
     summary_model = { repo = "unsloth/gemma-4-E4B-it-GGUF", file = "gemma-4-E4B-it-Q4_K_M.gguf" }
     llama_server = "/opt/homebrew/bin/llama-server"

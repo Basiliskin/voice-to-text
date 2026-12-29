@@ -1,6 +1,8 @@
 use crate::{
+    hotkey,
+    interval::Interval,
     old_audio,
-    processor::Processor,
+    processor::{Processing, Processor},
     prompt::{Prompt, Question},
     recorder::{Recorder, State},
 };
@@ -17,7 +19,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotification, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     time::{Duration, Instant},
 };
 use voice_to_text_adapters::{CoreAudio, FileStore, OldAudio, SystemClock};
@@ -30,7 +32,9 @@ pub fn run(recorder: Recorder) -> Result<()> {
     let main_thread = MainThreadMarker::new().context("must run on the main thread")?;
     let app = NSApplication::sharedApplication(main_thread);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    let delegate = Delegate::new(main_thread, recorder);
+    // Kept until the app quits: dropping it would end the hotkey.
+    let hotkey = hotkey::register(&recorder.config().hotkey);
+    let delegate = Delegate::new(main_thread, recorder, hotkey.as_ref().err().map(|error| format!("{error:#}")));
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     app.run();
     Ok(())
@@ -47,13 +51,11 @@ struct Widgets {
 struct Ivars {
     recorder: Recorder,
     processor: RefCell<Processor>,
-    /// Process as soon as nothing is being recorded.
-    wants_processing: Cell<bool>,
     detector: RefCell<MeetingDetector>,
     started: Instant,
-    last_detection: Cell<Option<Instant>>,
+    detection: Interval,
     prompt: RefCell<Option<Prompt>>,
-    last_look_for_old_audio: Cell<Option<Instant>>,
+    old_audio_check: Interval,
     widgets: Widgets,
     shown: RefCell<Option<Labels>>,
 }
@@ -106,7 +108,7 @@ define_class!(
 
         #[unsafe(method(process:))]
         fn process(&self, _: Option<&AnyObject>) {
-            self.ivars().wants_processing.set(true);
+            self.ivars().processor.borrow_mut().request_now();
             self.show_state();
         }
 
@@ -121,7 +123,7 @@ define_class!(
         fn delete_old_audio(&self, _: Option<&AnyObject>) {
             let store = FileStore::new(&self.ivars().recorder.config().meetings_dir);
             old_audio::offer_to_delete(self.mtm(), &store, &self.old_audio());
-            self.ivars().last_look_for_old_audio.set(None);
+            self.ivars().old_audio_check.reset();
             self.look_for_old_audio();
         }
 
@@ -135,7 +137,7 @@ define_class!(
 );
 
 impl Delegate {
-    fn new(main_thread: MainThreadMarker, recorder: Recorder) -> Retained<Self> {
+    fn new(main_thread: MainThreadMarker, recorder: Recorder, hotkey_problem: Option<String>) -> Retained<Self> {
         let item = |title: &str, action: Option<Sel>, key: &str| unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
                 NSMenuItem::alloc(main_thread),
@@ -146,6 +148,10 @@ impl Delegate {
         };
         let status = item("", None, "");
         let toggle = item("", Some(sel!(toggleRecording:)), "r");
+        // Left out when it is switched off.
+        let hotkey =
+            item(&hotkey_problem.clone().unwrap_or_else(|| format!("Hotkey: {}", recorder.config().hotkey)), None, "");
+        hotkey.setHidden(hotkey_problem.is_none() && recorder.config().hotkey.is_empty());
         let process = item("Process Waiting Meetings", Some(sel!(process:)), "p");
         let open = item("Open Meetings Folder", Some(sel!(openMeetings:)), "o");
         let delete_old_audio = item("", Some(sel!(deleteOldAudio:)), "");
@@ -154,25 +160,32 @@ impl Delegate {
         let quit = item("Quit", Some(sel!(terminate:)), "q");
 
         let menu = NSMenu::new(main_thread);
-        for entry in
-            [&status, &toggle, &NSMenuItem::separatorItem(main_thread), &process, &open, &delete_old_audio, &quit]
-        {
+        for entry in [
+            &status,
+            &toggle,
+            &hotkey,
+            &NSMenuItem::separatorItem(main_thread),
+            &process,
+            &open,
+            &delete_old_audio,
+            &quit,
+        ] {
             menu.addItem(entry);
         }
         let icon = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         icon.setMenu(Some(&menu));
 
         let widgets = Widgets { icon, status, toggle: toggle.clone(), delete_old_audio: delete_old_audio.clone() };
+        let processor = RefCell::new(Processor::new(recorder.config().clone()));
         let detector = RefCell::new(MeetingDetector::new(recorder.config().meeting_apps.clone()));
         let this = Self::alloc(main_thread).set_ivars(Ivars {
             recorder,
             detector,
             started: Instant::now(),
-            last_detection: Cell::default(),
+            detection: Interval::new(DETECTION_INTERVAL),
             prompt: RefCell::default(),
-            last_look_for_old_audio: Cell::default(),
-            processor: RefCell::default(),
-            wants_processing: Cell::new(true), // meetings left over from last time
+            old_audio_check: Interval::new(OLD_AUDIO_INTERVAL),
+            processor,
             widgets,
             shown: RefCell::default(),
         });
@@ -194,10 +207,9 @@ impl Delegate {
     /// Asks whether to record when a meeting begins, and whether to stop when it ends.
     fn detect_meetings(&self) {
         let ivars = self.ivars();
-        if ivars.last_detection.get().is_some_and(|last| last.elapsed() < DETECTION_INTERVAL) {
+        if !ivars.detection.is_due() {
             return;
         }
-        ivars.last_detection.set(Some(Instant::now()));
         let state = ivars.recorder.state();
         let recording = match &state {
             State::Idle { .. } => None,
@@ -231,38 +243,19 @@ impl Delegate {
     /// Only shows the menu item. Deleting takes a click and a confirmation.
     fn look_for_old_audio(&self) {
         let ivars = self.ivars();
-        if ivars.last_look_for_old_audio.get().is_some_and(|last| last.elapsed() < OLD_AUDIO_INTERVAL) {
+        if !ivars.old_audio_check.is_due() {
             return;
         }
-        ivars.last_look_for_old_audio.set(Some(Instant::now()));
         let count = self.old_audio().len();
         let item = &ivars.widgets.delete_old_audio;
         item.setTitle(&NSString::from_str(&format!("Delete Old Audio ({count})…")));
         item.setHidden(count == 0);
     }
 
-    /// Recording always goes first: it cannot be repeated, processing can.
-    fn drive_processor(&self, state: &State) -> Processing {
-        let ivars = self.ivars();
-        let mut processor = ivars.processor.borrow_mut();
-        if !matches!(state, State::Idle { .. }) {
-            processor.cancel();
-            ivars.wants_processing.set(true);
-            return Processing::Off;
-        }
-        if ivars.wants_processing.take() {
-            processor.start();
-        }
-        if processor.is_running() {
-            return Processing::Running;
-        }
-        processor.problem().map_or(Processing::Off, |problem| Processing::Failed(problem.into()))
-    }
-
     fn show_state(&self) {
         let ivars = self.ivars();
         let state = ivars.recorder.state();
-        let labels = Labels::new(&state, self.drive_processor(&state));
+        let labels = Labels::new(&state, ivars.processor.borrow_mut().update(!matches!(state, State::Idle { .. })));
         if ivars.shown.borrow().as_ref() == Some(&labels) {
             return;
         }
@@ -274,12 +267,6 @@ impl Delegate {
         toggle.setTitle(&NSString::from_str(labels.toggle));
         ivars.shown.replace(Some(labels));
     }
-}
-
-enum Processing {
-    Off,
-    Running,
-    Failed(String),
 }
 
 /// Everything the menu bar shows for one state.
@@ -295,6 +282,9 @@ impl Labels {
         let labels = |icon: &str, status: &str, toggle| Self { icon: icon.into(), status: status.into(), toggle };
         match state {
             State::Idle { .. } if let Processing::Running = processing => labels("◉", "Processing…", "Start Recording"),
+            State::Idle { .. } if let Processing::Waiting(obstacle) = &processing => {
+                labels("◉", &format!("Processing waits: {obstacle}"), "Start Recording")
+            }
             State::Idle { .. } if let Processing::Failed(problem) = &processing => {
                 labels("◉", problem, "Start Recording")
             }

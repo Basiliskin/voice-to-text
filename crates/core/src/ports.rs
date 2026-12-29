@@ -1,6 +1,6 @@
 //! What the use cases need from the outside world.
 
-use crate::{Language, Meeting, RecognizedSpeech, Source, Transcript};
+use crate::{Language, Meeting, Notes, RecognizedSpeech, Source, Summary, Transcript};
 use anyhow::Result;
 use jiff::ZonedDateTime;
 use std::{
@@ -60,6 +60,9 @@ pub trait MeetingLibrary {
     fn load(&self, folder: &Path) -> Result<Meeting>;
     fn tracks(&self, folder: &Path) -> TrackFiles;
     fn save_transcript(&self, folder: &Path, transcript: &Transcript) -> Result<()>;
+    /// As it is now, including corrections the user made by hand.
+    fn transcript(&self, folder: &Path) -> Result<String>;
+    fn save_summary(&self, folder: &Path, summary: &Summary) -> Result<()>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,4 +74,9 @@ pub struct TrackFiles {
 pub trait SpeechRecognizer {
     /// Detects the language when none is given.
     fn recognize(&self, tracks: &TrackFiles, language: Option<Language>) -> Result<RecognizedSpeech>;
+}
+
+pub trait Summarizer {
+    /// Takes notes on `text` as `instructions` say.
+    fn summarize(&self, instructions: &str, text: &str) -> Result<Notes>;
 }

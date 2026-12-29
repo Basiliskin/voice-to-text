@@ -1,15 +1,17 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
-use voice_to_text_adapters::{CoreAudio, FileStore, SystemClock, Whisper, load_config};
-use voice_to_text_core::{AudioCapture, Config, Source, choose_source, record_meeting, transcribe_meeting};
+use voice_to_text_adapters::{CoreAudio, FileStore, LlamaServer, SystemClock, Whisper, load_config, load_prompt};
+use voice_to_text_core::{
+    AudioCapture, Config, DEFAULT_PROMPT, Source, choose_source, record_meeting, summarize_meeting, transcribe_meeting,
+};
 
 /// Records meetings on this Mac.
 #[derive(Parser)]
@@ -32,6 +34,12 @@ enum Command {
     },
     /// Write the transcript of the given meeting folders, or of all that have none yet
     Transcribe { folders: Vec<PathBuf> },
+    /// Write the summary of the given meeting folders, or of all transcripts that have none yet
+    Summarize { folders: Vec<PathBuf> },
+    /// Transcribe and then summarize
+    Process { folders: Vec<PathBuf> },
+    /// Print the built-in summary prompt, as a start for your own
+    Prompt,
     /// Show the apps macOS knows as audio users, and who is using the microphone
     Apps,
 }
@@ -41,6 +49,17 @@ fn main() -> Result<()> {
     match Arguments::parse().command {
         Command::Record { app, seconds } => record(&config, app.as_deref(), seconds.map(Duration::from_secs)),
         Command::Transcribe { folders } => transcribe(&config, folders),
+        Command::Summarize { folders } => summarize(&config, folders),
+        Command::Process { folders } => {
+            // One kind of model after the other, never both in memory. Meetings that
+            // could be transcribed get their summary even if others failed.
+            let transcribed = transcribe(&config, folders.clone());
+            summarize(&config, folders).and(transcribed)
+        }
+        Command::Prompt => {
+            print!("{DEFAULT_PROMPT}");
+            Ok(())
+        }
         Command::Apps => {
             for p in CoreAudio.processes()? {
                 println!("{} {}", if p.uses_microphone { "mic" } else { "   " }, p.bundle_id);
@@ -86,18 +105,32 @@ fn transcribe(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
         folders = store.untranscribed()?;
     }
     let whisper = Whisper::new(config.speech_models.clone());
+    for_each(&folders, |folder| {
+        let transcript = transcribe_meeting(&store, &whisper, folder)?;
+        Ok(format!("transcript in {:?}, {} lines", transcript.language, transcript.lines.len()))
+    })
+}
+
+fn summarize(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
+    let store = FileStore::new(&config.meetings_dir);
+    if folders.is_empty() {
+        folders = store.unsummarized()?;
+    }
+    let prompt = load_prompt()?;
+    let model = LlamaServer::new(&config.llama_server, config.summary_model.clone());
+    for_each(&folders, |folder| {
+        let summary = summarize_meeting(&store, &model, &prompt, folder)?;
+        Ok(format!("summary in {:?}", summary.language))
+    })
+}
+
+/// Reports each result. One broken meeting does not hold up the others.
+fn for_each(folders: &[PathBuf], work: impl Fn(&Path) -> Result<String>) -> Result<()> {
     let mut failed = 0;
-    for folder in &folders {
+    for folder in folders {
         let started = std::time::Instant::now();
-        match transcribe_meeting(&store, &whisper, folder) {
-            Ok(transcript) => println!(
-                "{}: {:?}, {} lines, {:.0} s",
-                folder.display(),
-                transcript.language,
-                transcript.lines.len(),
-                started.elapsed().as_secs_f64()
-            ),
-            // One broken meeting must not hold up the others.
+        match work(folder) {
+            Ok(result) => println!("{}: {result}, {:.0} s", folder.display(), started.elapsed().as_secs_f64()),
             Err(error) => {
                 eprintln!("{}: {error:#}", folder.display());
                 failed += 1;

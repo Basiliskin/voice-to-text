@@ -1,6 +1,6 @@
 use crate::{
+    processor::Processor,
     recorder::{Recorder, State},
-    transcriber::Transcriber,
 };
 use anyhow::{Context, Result};
 use objc2::{
@@ -37,9 +37,9 @@ struct Widgets {
 
 struct Ivars {
     recorder: Recorder,
-    transcriber: RefCell<Transcriber>,
-    /// Transcribe as soon as nothing is being recorded.
-    wants_transcripts: Cell<bool>,
+    processor: RefCell<Processor>,
+    /// Process as soon as nothing is being recorded.
+    wants_processing: Cell<bool>,
     widgets: Widgets,
     shown: RefCell<Option<Labels>>,
 }
@@ -55,7 +55,7 @@ define_class!(
     unsafe impl NSApplicationDelegate for Delegate {
         #[unsafe(method(applicationWillTerminate:))]
         fn will_terminate(&self, _: &NSNotification) {
-            self.ivars().transcriber.borrow_mut().cancel();
+            self.ivars().processor.borrow_mut().cancel();
             self.ivars().recorder.shut_down();
         }
     }
@@ -67,9 +67,9 @@ define_class!(
             self.show_state();
         }
 
-        #[unsafe(method(transcribe:))]
-        fn transcribe(&self, _: Option<&AnyObject>) {
-            self.ivars().wants_transcripts.set(true);
+        #[unsafe(method(process:))]
+        fn process(&self, _: Option<&AnyObject>) {
+            self.ivars().wants_processing.set(true);
             self.show_state();
         }
 
@@ -99,13 +99,13 @@ impl Delegate {
         };
         let status = item("", None, "");
         let toggle = item("", Some(sel!(toggleRecording:)), "r");
-        let transcribe = item("Transcribe Waiting Meetings", Some(sel!(transcribe:)), "t");
+        let process = item("Process Waiting Meetings", Some(sel!(process:)), "p");
         let open = item("Open Meetings Folder", Some(sel!(openMeetings:)), "o");
         // No target: the app itself handles it.
         let quit = item("Quit", Some(sel!(terminate:)), "q");
 
         let menu = NSMenu::new(main_thread);
-        for entry in [&status, &toggle, &NSMenuItem::separatorItem(main_thread), &transcribe, &open, &quit] {
+        for entry in [&status, &toggle, &NSMenuItem::separatorItem(main_thread), &process, &open, &quit] {
             menu.addItem(entry);
         }
         let icon = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
@@ -114,15 +114,15 @@ impl Delegate {
         let widgets = Widgets { icon, status, toggle: toggle.clone() };
         let this = Self::alloc(main_thread).set_ivars(Ivars {
             recorder,
-            transcriber: RefCell::default(),
-            wants_transcripts: Cell::new(true), // meetings left over from last time
+            processor: RefCell::default(),
+            wants_processing: Cell::new(true), // meetings left over from last time
             widgets,
             shown: RefCell::default(),
         });
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         unsafe {
             toggle.setTarget(Some(&this));
-            transcribe.setTarget(Some(&this));
+            process.setTarget(Some(&this));
             open.setTarget(Some(&this));
             let timer =
                 NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(0.5, &this, sel!(tick:), None, true);
@@ -133,28 +133,28 @@ impl Delegate {
         this
     }
 
-    /// Recording always goes first: it cannot be repeated, a transcript can.
-    fn drive_transcriber(&self, state: &State) -> Transcription {
+    /// Recording always goes first: it cannot be repeated, processing can.
+    fn drive_processor(&self, state: &State) -> Processing {
         let ivars = self.ivars();
-        let mut transcriber = ivars.transcriber.borrow_mut();
+        let mut processor = ivars.processor.borrow_mut();
         if !matches!(state, State::Idle { .. }) {
-            transcriber.cancel();
-            ivars.wants_transcripts.set(true);
-            return Transcription::Off;
+            processor.cancel();
+            ivars.wants_processing.set(true);
+            return Processing::Off;
         }
-        if ivars.wants_transcripts.take() {
-            transcriber.start();
+        if ivars.wants_processing.take() {
+            processor.start();
         }
-        if transcriber.is_running() {
-            return Transcription::Running;
+        if processor.is_running() {
+            return Processing::Running;
         }
-        transcriber.problem().map_or(Transcription::Off, |problem| Transcription::Failed(problem.into()))
+        processor.problem().map_or(Processing::Off, |problem| Processing::Failed(problem.into()))
     }
 
     fn show_state(&self) {
         let ivars = self.ivars();
         let state = ivars.recorder.state();
-        let labels = Labels::new(&state, self.drive_transcriber(&state));
+        let labels = Labels::new(&state, self.drive_processor(&state));
         if ivars.shown.borrow().as_ref() == Some(&labels) {
             return;
         }
@@ -168,7 +168,7 @@ impl Delegate {
     }
 }
 
-enum Transcription {
+enum Processing {
     Off,
     Running,
     Failed(String),
@@ -183,13 +183,11 @@ struct Labels {
 }
 
 impl Labels {
-    fn new(state: &State, transcription: Transcription) -> Self {
+    fn new(state: &State, processing: Processing) -> Self {
         let labels = |icon: &str, status: &str, toggle| Self { icon: icon.into(), status: status.into(), toggle };
         match state {
-            State::Idle { .. } if let Transcription::Running = transcription => {
-                labels("◉", "Transcribing…", "Start Recording")
-            }
-            State::Idle { .. } if let Transcription::Failed(problem) = &transcription => {
+            State::Idle { .. } if let Processing::Running = processing => labels("◉", "Processing…", "Start Recording"),
+            State::Idle { .. } if let Processing::Failed(problem) = &processing => {
                 labels("◉", problem, "Start Recording")
             }
             State::Idle { message } => labels("◉", message.as_deref().unwrap_or("Ready"), "Start Recording"),
@@ -221,7 +219,7 @@ mod tests {
     fn a_warning_replaces_the_recording_label() {
         let recording = |warning: Option<&str>| {
             let status = RecordingStatus { elapsed: Duration::from_secs(3725), warning: warning.map(Into::into) };
-            Labels::new(&State::Recording { source: "Zoom".into(), status }, Transcription::Off)
+            Labels::new(&State::Recording { source: "Zoom".into(), status }, Processing::Off)
         };
         assert_eq!((recording(None).icon.as_str(), recording(None).status.as_str()), ("🔴 1:02:05", "Recording Zoom"));
         assert_eq!(recording(Some("No sound")).status, "No sound");

@@ -3,12 +3,23 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
-use voice_to_text_core::Config;
+use voice_to_text_core::{Config, DEFAULT_PROMPT};
+
+const FOLDER: &str = ".config/voice-to-text";
 
 /// Reads `~/.config/voice-to-text/config.toml`; a missing file means the defaults.
 pub fn load_config() -> Result<Config> {
     let home = std::env::home_dir().context("no home folder")?;
-    read(&home.join(".config/voice-to-text/config.toml"), &home)
+    read(&home.join(FOLDER).join("config.toml"), &home)
+}
+
+/// The user's own summary prompt from `summary-prompt.txt` next to the settings, or the built-in one.
+pub fn load_prompt() -> Result<String> {
+    let path = std::env::home_dir().context("no home folder")?.join(FOLDER).join("summary-prompt.txt");
+    match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(DEFAULT_PROMPT.into()),
+        prompt => prompt.with_context(|| format!("cannot read {}", path.display())),
+    }
 }
 
 fn read(path: &Path, home: &Path) -> Result<Config> {

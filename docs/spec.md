@@ -6,7 +6,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Constraints
 
-- For the author's own Macs, built and signed on each one. No distribution.
+- Built and signed on each Mac it runs on. The source is public; there is no ready-made download.
 - Apple silicon with **16 GB RAM** is the design target.
 - macOS 14.4 or later (Core Audio process taps).
 - No network use except a model download the user starts.
@@ -22,11 +22,11 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | Speech model | Whisper large-v3-turbo (q8) for English and Russian, ivrit-ai's turbo fine-tune for Hebrew, through whisper.cpp in a separate worker process. The general model picks the language once per meeting, from speech only, among the three. |
 | Speech preparation | Even out loudness, detect speech, transcribe only the detected parts. Required: without it Whisper invents text during silence and quiet speakers are lost. |
 | Speakers | "Me" plus numbered speakers, named by hand in the meeting folder. |
-| Summary model | Gemma 4 E4B, 4-bit GGUF, run by a `llama-server` child process bound to localhost, with output forced into a JSON schema. |
+| Summary model | Gemma 4 E4B, 4-bit GGUF, run by a `llama-server` child process bound to localhost, with output forced into a JSON schema. It thinks before answering: without that it kept outdated decisions when merging. |
 | Summary format | Overview, topics, decisions, action items (owner, due date, timestamp), open questions. English by default, override per meeting. The prompt is an editable file. |
 | Summary safety | Every decision and action item cites a timestamp. One that does not exist is marked "unverified". Missing owners and dates are "not stated". Empty sections say "none". |
-| Long meetings | Summarized in sections, then merged. |
-| Processing | Starts automatically when memory and battery allow and nothing is recording. "Process now", "Pause" and "Retry" in the menu. |
+| Long meetings | Summarized in parts of about 15 minutes, then merged. |
+| Processing | Starts automatically when memory and battery allow and nothing is recording. "Process Waiting Meetings" in the menu also retries failed ones. |
 | Memory | Speech and summary models never run together; each is unloaded after its job. |
 | Storage | One plain folder per meeting in `~/Meetings`, with a metadata file. No database. |
 | Retention | Audio becomes Opus after processing; the original goes only once the Opus file is verified readable. After 90 days audio is listed as expired and deleted **only after the user confirms**. "Keep" exempts a meeting. Transcripts and summaries stay. |
@@ -62,5 +62,5 @@ must replace (audio, clock, files).
 ## Out of scope
 
 Live captions, calendar access, built-in viewer, summary templates, app-level
-encryption, distribution to others. Later, maybe: recognizing speakers across
+encryption, ready-made downloads. Later, maybe: recognizing speakers across
 meetings.

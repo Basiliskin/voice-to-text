@@ -11,6 +11,9 @@ pub struct Config {
     /// In order of preference, when several use the microphone at once.
     pub meeting_apps: Vec<MeetingApp>,
     pub speech_models: SpeechModels,
+    pub summary_model: ModelFile,
+    /// The program from llama.cpp that runs the summary model.
+    pub llama_server: PathBuf,
 }
 
 /// A file in a Hugging Face repository.
@@ -31,9 +34,12 @@ pub struct SpeechModels {
     pub detector: ModelFile,
 }
 
+fn model(repo: &str, file: &str) -> ModelFile {
+    ModelFile { repo: repo.into(), file: file.into() }
+}
+
 impl Default for SpeechModels {
     fn default() -> Self {
-        let model = |repo: &str, file: &str| ModelFile { repo: repo.into(), file: file.into() };
         Self {
             general: model("ggerganov/whisper.cpp", "ggml-large-v3-turbo-q8_0.bin"),
             hebrew: model("ivrit-ai/whisper-large-v3-turbo-ggml", "ggml-model.bin"),
@@ -57,6 +63,9 @@ impl Default for Config {
                 app("Chrome", "com.google.Chrome"),
             ],
             speech_models: SpeechModels::default(),
+            summary_model: model("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
+            // Apps started from Finder do not know Homebrew's folder, so the full path is needed.
+            llama_server: "/opt/homebrew/bin/llama-server".into(),
         }
     }
 }

@@ -1,17 +1,18 @@
 use std::{
     io::Read,
+    os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
 };
 
-/// Runs the bundled command line tool, which transcribes every waiting meeting.
+/// Runs the bundled command line tool, which transcribes and summarizes every waiting meeting.
 /// A separate process gives all model memory back when done, and cannot crash the recorder.
 #[derive(Default)]
-pub struct Transcriber {
+pub struct Processor {
     worker: Option<Child>,
     problem: Option<String>,
 }
 
-impl Transcriber {
+impl Processor {
     pub fn start(&mut self) {
         if self.worker.is_some() {
             return;
@@ -23,7 +24,9 @@ impl Transcriber {
             Command::new("/usr/bin/nice")
                 .args(["-n", "10"])
                 .arg(tool)
-                .arg("transcribe")
+                .arg("process")
+                // A group of its own, so that cancelling also stops the model server it starts.
+                .process_group(0)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
@@ -31,14 +34,15 @@ impl Transcriber {
         });
         match worker {
             Ok(worker) => self.worker = Some(worker),
-            Err(error) => self.problem = Some(format!("Cannot start transcription: {error}")),
+            Err(error) => self.problem = Some(format!("Cannot start processing: {error}")),
         }
     }
 
-    /// Safe at any time: a transcript is saved only when complete, and the meeting waits.
+    /// Safe at any time: results are saved only when complete, and the meeting waits.
     pub fn cancel(&mut self) {
         if let Some(mut worker) = self.worker.take() {
-            let _ = worker.kill();
+            // SAFETY: plain system call. The worker was not waited for yet, so its ID is still its own.
+            unsafe { libc::killpg(worker.id() as i32, libc::SIGKILL) };
             let _ = worker.wait();
         }
     }
@@ -53,7 +57,7 @@ impl Transcriber {
         if !result.success() {
             // The first line names the cause; later ones only count failures.
             let cause = output.lines().next().unwrap_or("unknown error");
-            self.problem = Some(format!("Transcription failed: {cause}"));
+            self.problem = Some(format!("Processing failed: {cause}"));
         }
         self.worker = None;
         false

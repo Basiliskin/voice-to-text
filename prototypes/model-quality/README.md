@@ -6,7 +6,7 @@ and Hebrew on a 16 GB Mac?
     VAD=<silero.bin> GAP=1000 python3 score.py NAME MODEL [LANG...]
     python3 summarize.py NAME MODEL [LANGUAGE]
 
-Speech was scored on the 24 FLEURS clips of the `voice-note` project: short, read
+Speech was scored on the 24 FLEURS clips (not included here): short, read
 aloud, no crosstalk. The summaries used three short fictional meetings. **No real
 meeting has been tested yet.**
 

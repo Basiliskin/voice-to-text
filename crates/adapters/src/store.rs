@@ -5,13 +5,15 @@ use std::{
     path::{Path, PathBuf},
 };
 use voice_to_text_core::{
-    Frame, Meeting, MeetingLibrary, MeetingStatus, MeetingStore, SAMPLE_RATE, TrackFiles, TrackWriter, Transcript,
+    Frame, Meeting, MeetingLibrary, MeetingStatus, MeetingStore, SAMPLE_RATE, Summary, TrackFiles, TrackWriter,
+    Transcript,
 };
 
 const MEETING_FILE: &str = "meeting.toml";
 const ME: &str = "me.wav";
 const OTHERS: &str = "others.wav";
 const TRANSCRIPT: &str = "transcript.md";
+const SUMMARY: &str = "summary.md";
 
 /// One plain folder per Meeting.
 pub struct FileStore {
@@ -49,8 +51,19 @@ impl FileStore {
 
     /// Finished recordings without a transcript, oldest first.
     pub fn untranscribed(&self) -> Result<Vec<PathBuf>> {
+        self.finished_without(TRANSCRIPT)
+    }
+
+    /// Meetings with a transcript but no summary, oldest first.
+    pub fn unsummarized(&self) -> Result<Vec<PathBuf>> {
+        let mut folders = self.finished_without(SUMMARY)?;
+        folders.retain(|folder| folder.join(TRANSCRIPT).exists());
+        Ok(folders)
+    }
+
+    fn finished_without(&self, file: &str) -> Result<Vec<PathBuf>> {
         let pending = |(folder, meeting): (PathBuf, Meeting)| {
-            let waiting = meeting.status != MeetingStatus::Recording && !folder.join(TRANSCRIPT).exists();
+            let waiting = meeting.status != MeetingStatus::Recording && !folder.join(file).exists();
             waiting.then_some(folder)
         };
         Ok(self.meetings()?.into_iter().filter_map(pending).collect())
@@ -124,6 +137,15 @@ impl MeetingLibrary for FileStore {
     fn save_transcript(&self, folder: &Path, transcript: &Transcript) -> Result<()> {
         replace(&folder.join(TRANSCRIPT), &transcript.to_string())
     }
+
+    fn transcript(&self, folder: &Path) -> Result<String> {
+        let path = folder.join(TRANSCRIPT);
+        fs::read_to_string(&path).with_context(|| format!("no transcript: cannot read {}", path.display()))
+    }
+
+    fn save_summary(&self, folder: &Path, summary: &Summary) -> Result<()> {
+        replace(&folder.join(SUMMARY), &summary.to_string())
+    }
 }
 
 /// Written aside and renamed, so a crash cannot leave half a file.
@@ -183,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn a_meeting_waits_until_it_has_a_transcript() {
+    fn a_meeting_waits_for_a_transcript_and_then_a_summary() {
         let root = tempfile::tempdir().unwrap();
         let store = FileStore::new(root.path());
         fs::create_dir(root.path().join("not a meeting")).unwrap();
@@ -193,9 +215,14 @@ mod tests {
         finished.finish(5);
         store.save(&folder, &finished).unwrap();
         assert_eq!(store.untranscribed().unwrap(), std::slice::from_ref(&folder));
+        assert!(store.unsummarized().unwrap().is_empty(), "nothing to summarize yet");
         let transcript = Transcript::merge(voice_to_text_core::Language::English, vec![], vec![]);
         store.save_transcript(&folder, &transcript).unwrap();
         assert!(store.untranscribed().unwrap().is_empty());
+        assert_eq!(store.unsummarized().unwrap(), std::slice::from_ref(&folder));
+        let summary = Summary::check(voice_to_text_core::Language::English, Default::default(), "");
+        store.save_summary(&folder, &summary).unwrap();
+        assert!(store.unsummarized().unwrap().is_empty());
     }
 
     #[test]

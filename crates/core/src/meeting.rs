@@ -52,12 +52,22 @@ pub struct Meeting {
     /// Set by the user when detection gets it wrong.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Language>,
+    /// English unless the user sets another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_language: Option<Language>,
     pub source: Source,
 }
 
 impl Meeting {
     pub fn begin(source: Source, started_at: ZonedDateTime) -> Self {
-        Self { status: MeetingStatus::Recording, started_at, duration_seconds: None, language: None, source }
+        Self {
+            status: MeetingStatus::Recording,
+            started_at,
+            duration_seconds: None,
+            language: None,
+            summary_language: None,
+            source,
+        }
     }
 
     pub fn finish(&mut self, duration_seconds: u64) {

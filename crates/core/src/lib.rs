@@ -6,6 +6,8 @@ mod meeting;
 mod ports;
 mod recording;
 mod resample;
+mod summarizing;
+mod summary;
 mod transcribing;
 mod transcript;
 
@@ -14,8 +16,10 @@ pub use language::Language;
 pub use meeting::{Meeting, MeetingApp, MeetingStatus, Source, choose_source};
 pub use ports::{
     AudioCapture, AudioProcess, CaptureStream, Clock, Frame, MeetingLibrary, MeetingStore, SpeechRecognizer,
-    TrackFiles, TrackWriter,
+    Summarizer, TrackFiles, TrackWriter,
 };
 pub use recording::{RecordingStatus, SAMPLE_RATE, record_meeting};
+pub use summarizing::{DEFAULT_PROMPT, summarize_meeting};
+pub use summary::{ActionItem, Note, Notes, Summary};
 pub use transcribing::{RecognizedSpeech, transcribe_meeting};
 pub use transcript::{Line, Segment, Speaker, Transcript};

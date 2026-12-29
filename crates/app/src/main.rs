@@ -2,6 +2,7 @@
 
 mod menu_bar;
 mod processor;
+mod prompt;
 mod recorder;
 
 fn main() -> anyhow::Result<()> {

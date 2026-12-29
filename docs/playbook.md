@@ -28,8 +28,16 @@ that repeat them are removed, but this has only been tested with simulated echo.
 | ◌ | Starting or saving |
 | ◉ | Not recording. Open the menu to see whether it is processing |
 
-Start recording once the meeting app is using the microphone. Before that, the app
-cannot tell which one it is and records all sound.
+A few seconds after a meeting app starts using the microphone, a window asks whether to
+record. **Not Now** is remembered until that app's next call.
+
+About 10 seconds after the app lets go of the microphone, the window asks whether to stop.
+Without an answer, recording stops a minute later. Some apps may also let go of the
+microphone while you are muted: choose **Keep Recording** then.
+
+If you start from the menu instead, wait until the meeting app is using the microphone.
+Before that, the app cannot tell which one it is and records all sound. A recording of all
+sound is only stopped by hand.
 
 ## Fixing results
 
@@ -57,7 +65,7 @@ replaces the summary, `transcribe` the transcript, and `process` both.
 | A track is silent | Check System Settings > Privacy & Security > Microphone, and Screen & System Audio Recording |
 | Both tracks are silent | Select a normal microphone, not an aggregate device |
 | The app or Mac crashed | Start the app again. The recording is marked `interrupted`, and all but about the last second is kept and processed |
-| The wrong app was recorded | Run `voice-to-text apps` during a call. Add the app's ID to `meeting_apps` |
+| No question when a call begins, or the wrong app was recorded | Run `voice-to-text apps` during a call. Add the app's ID to `meeting_apps` |
 
 To see the full error of one meeting, run `voice-to-text process FOLDER`.
 

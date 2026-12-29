@@ -9,13 +9,13 @@ use std::{
     time::{Duration, Instant},
 };
 use voice_to_text_adapters::{CoreAudio, FileStore, SystemClock};
-use voice_to_text_core::{AudioCapture, Config, RecordingStatus, choose_source, record_meeting};
+use voice_to_text_core::{AudioCapture, Config, MeetingApp, RecordingStatus, Source, choose_source, record_meeting};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
     Idle { message: Option<String> },
     Starting,
-    Recording { source: String, status: RecordingStatus },
+    Recording { source: Source, status: RecordingStatus },
     Saving,
 }
 
@@ -50,27 +50,34 @@ impl Recorder {
         &self.config.meetings_dir
     }
 
-    /// Starts when idle, stops when recording, and otherwise does nothing.
-    pub fn toggle(&self) {
+    pub fn meeting_apps(&self) -> &[MeetingApp] {
+        &self.config.meeting_apps
+    }
+
+    /// Does nothing unless idle. Without a source, takes the app that is using the microphone.
+    pub fn start(&self, source: Option<Source>) {
         let mut state = lock(&self.state);
-        match *state {
-            State::Idle { .. } => {
-                *state = State::Starting;
-                self.stop.store(false, Ordering::Relaxed);
-                let (config, state, stop) = (self.config.clone(), self.state.clone(), self.stop.clone());
-                *lock(&self.thread) = Some(thread::spawn(move || {
-                    let message = match record(&config, &state, &stop) {
-                        Ok(message) => message,
-                        Err(error) => format!("{error:#}"),
-                    };
-                    *lock(&state) = State::Idle { message: Some(message) };
-                }));
-            }
-            State::Recording { .. } => {
-                *state = State::Saving;
-                self.stop.store(true, Ordering::Relaxed);
-            }
-            State::Starting | State::Saving => {}
+        if !matches!(*state, State::Idle { .. }) {
+            return;
+        }
+        *state = State::Starting;
+        self.stop.store(false, Ordering::Relaxed);
+        let (config, state, stop) = (self.config.clone(), self.state.clone(), self.stop.clone());
+        *lock(&self.thread) = Some(thread::spawn(move || {
+            let message = match record(&config, source, &state, &stop) {
+                Ok(message) => message,
+                Err(error) => format!("{error:#}"),
+            };
+            *lock(&state) = State::Idle { message: Some(message) };
+        }));
+    }
+
+    /// Does nothing unless recording.
+    pub fn stop(&self) {
+        let mut state = lock(&self.state);
+        if matches!(*state, State::Recording { .. }) {
+            *state = State::Saving;
+            self.stop.store(true, Ordering::Relaxed);
         }
     }
 
@@ -86,14 +93,16 @@ impl Recorder {
     }
 }
 
-fn record(config: &Config, state: &Mutex<State>, stop: &AtomicBool) -> Result<String> {
-    let source = choose_source(&config.meeting_apps, &CoreAudio.processes()?);
-    let name = source.name().to_owned();
+fn record(config: &Config, source: Option<Source>, state: &Mutex<State>, stop: &AtomicBool) -> Result<String> {
+    let source = match source {
+        Some(source) => source,
+        None => choose_source(&config.meeting_apps, &CoreAudio.processes()?),
+    };
     let store = FileStore::new(&config.meetings_dir);
-    let folder = record_meeting(&CoreAudio, &store, &SystemClock::default(), source, |status| {
+    let folder = record_meeting(&CoreAudio, &store, &SystemClock::default(), source.clone(), |status| {
         let stopping = stop.load(Ordering::Relaxed);
         if !stopping {
-            *lock(state) = State::Recording { source: name.clone(), status };
+            *lock(state) = State::Recording { source: source.clone(), status };
         }
         stopping
     })?;

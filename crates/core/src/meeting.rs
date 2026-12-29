@@ -10,6 +10,12 @@ pub struct MeetingApp {
     pub bundle_prefix: String,
 }
 
+impl MeetingApp {
+    pub fn uses_microphone(&self, running: &[AudioProcess]) -> bool {
+        running.iter().any(|p| p.uses_microphone && p.bundle_id.starts_with(&self.bundle_prefix))
+    }
+}
+
 /// What the Others Track records.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,9 +35,7 @@ impl Source {
 
 /// The first configured app that is using the microphone, or all sound if none is.
 pub fn choose_source(apps: &[MeetingApp], running: &[AudioProcess]) -> Source {
-    apps.iter()
-        .find(|app| running.iter().any(|p| p.uses_microphone && p.bundle_id.starts_with(&app.bundle_prefix)))
-        .map_or(Source::AllSound, |app| Source::App(app.clone()))
+    apps.iter().find(|app| app.uses_microphone(running)).map_or(Source::AllSound, |app| Source::App(app.clone()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

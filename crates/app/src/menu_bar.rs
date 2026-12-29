@@ -1,5 +1,6 @@
 use crate::{
     processor::Processor,
+    prompt::{Prompt, Question},
     recorder::{Recorder, State},
 };
 use anyhow::{Context, Result};
@@ -16,8 +17,12 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
 use std::{
     cell::{Cell, RefCell},
-    time::Duration,
+    time::{Duration, Instant},
 };
+use voice_to_text_adapters::CoreAudio;
+use voice_to_text_core::{AudioCapture, MeetingDetector, Source, Suggestion};
+
+const DETECTION_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn run(recorder: Recorder) -> Result<()> {
     let main_thread = MainThreadMarker::new().context("must run on the main thread")?;
@@ -40,6 +45,10 @@ struct Ivars {
     processor: RefCell<Processor>,
     /// Process as soon as nothing is being recorded.
     wants_processing: Cell<bool>,
+    detector: RefCell<MeetingDetector>,
+    started: Instant,
+    last_detection: Cell<Option<Instant>>,
+    prompt: RefCell<Option<Prompt>>,
     widgets: Widgets,
     shown: RefCell<Option<Labels>>,
 }
@@ -63,8 +72,31 @@ define_class!(
     impl Delegate {
         #[unsafe(method(toggleRecording:))]
         fn toggle_recording(&self, _: Option<&AnyObject>) {
-            self.ivars().recorder.toggle();
+            let recorder = &self.ivars().recorder;
+            match recorder.state() {
+                State::Idle { .. } => recorder.start(None),
+                _ => recorder.stop(),
+            }
             self.show_state();
+        }
+
+        #[unsafe(method(answerYes:))]
+        fn answer_yes(&self, _: Option<&AnyObject>) {
+            let ivars = self.ivars();
+            match ivars.prompt.take().map(|prompt| prompt.question().clone()) {
+                Some(Question::Start(app)) => ivars.recorder.start(Some(Source::App(app))),
+                Some(Question::Stop(_)) => ivars.recorder.stop(),
+                None => {}
+            }
+            self.show_state();
+        }
+
+        #[unsafe(method(answerNo:))]
+        fn answer_no(&self, _: Option<&AnyObject>) {
+            if let Some(prompt) = self.ivars().prompt.take() {
+                let (Question::Start(app) | Question::Stop(app)) = prompt.question();
+                self.ivars().detector.borrow_mut().dismiss(app);
+            }
         }
 
         #[unsafe(method(process:))]
@@ -82,6 +114,7 @@ define_class!(
 
         #[unsafe(method(tick:))]
         fn tick(&self, _: Option<&AnyObject>) {
+            self.detect_meetings();
             self.show_state();
         }
     }
@@ -112,8 +145,13 @@ impl Delegate {
         icon.setMenu(Some(&menu));
 
         let widgets = Widgets { icon, status, toggle: toggle.clone() };
+        let detector = RefCell::new(MeetingDetector::new(recorder.meeting_apps().to_vec()));
         let this = Self::alloc(main_thread).set_ivars(Ivars {
             recorder,
+            detector,
+            started: Instant::now(),
+            last_detection: Cell::default(),
+            prompt: RefCell::default(),
             processor: RefCell::default(),
             wants_processing: Cell::new(true), // meetings left over from last time
             widgets,
@@ -131,6 +169,37 @@ impl Delegate {
         }
         this.show_state();
         this
+    }
+
+    /// Asks whether to record when a meeting begins, and whether to stop when it ends.
+    fn detect_meetings(&self) {
+        let ivars = self.ivars();
+        if ivars.last_detection.get().is_some_and(|last| last.elapsed() < DETECTION_INTERVAL) {
+            return;
+        }
+        ivars.last_detection.set(Some(Instant::now()));
+        let state = ivars.recorder.state();
+        let recording = match &state {
+            State::Idle { .. } => None,
+            State::Recording { source, .. } => Some(source),
+            State::Starting | State::Saving => return drop(ivars.prompt.take()),
+        };
+        // Without an answer from macOS nothing is known to have changed.
+        let Ok(running) = CoreAudio.processes() else { return };
+        let suggestion = ivars.detector.borrow_mut().update(ivars.started.elapsed(), &running, recording);
+        let question = match suggestion {
+            Some(Suggestion::AskToStart(app)) => Some(Question::Start(app)),
+            Some(Suggestion::AskToStop(app)) => Some(Question::Stop(app)),
+            Some(Suggestion::Stop) => {
+                ivars.recorder.stop();
+                None
+            }
+            None => None,
+        };
+        if ivars.prompt.borrow().as_ref().map(Prompt::question) != question.as_ref() {
+            drop(ivars.prompt.take());
+            ivars.prompt.replace(question.map(|question| Prompt::show(self.mtm(), question, self)));
+        }
     }
 
     /// Recording always goes first: it cannot be repeated, processing can.
@@ -197,7 +266,7 @@ impl Labels {
                 let time = clock_time(status.elapsed);
                 match &status.warning {
                     Some(warning) => labels(&format!("⚠️ {time}"), warning, "Stop Recording"),
-                    None => labels(&format!("🔴 {time}"), &format!("Recording {source}"), "Stop Recording"),
+                    None => labels(&format!("🔴 {time}"), &format!("Recording {}", source.name()), "Stop Recording"),
                 }
             }
         }
@@ -219,9 +288,12 @@ mod tests {
     fn a_warning_replaces_the_recording_label() {
         let recording = |warning: Option<&str>| {
             let status = RecordingStatus { elapsed: Duration::from_secs(3725), warning: warning.map(Into::into) };
-            Labels::new(&State::Recording { source: "Zoom".into(), status }, Processing::Off)
+            Labels::new(&State::Recording { source: Source::AllSound, status }, Processing::Off)
         };
-        assert_eq!((recording(None).icon.as_str(), recording(None).status.as_str()), ("🔴 1:02:05", "Recording Zoom"));
+        assert_eq!(
+            (recording(None).icon.as_str(), recording(None).status.as_str()),
+            ("🔴 1:02:05", "Recording All sound")
+        );
         assert_eq!(recording(Some("No sound")).status, "No sound");
         assert_eq!(clock_time(Duration::from_secs(65)), "1:05");
     }

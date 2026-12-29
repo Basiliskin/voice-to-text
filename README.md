@@ -3,6 +3,7 @@
 A macOS menu bar app that records meetings and turns them into a transcript and a
 summary, entirely on your Mac. No account, no cloud. Written in Rust.
 
+- Notices when a meeting app starts using the microphone, and asks whether to record.
 - Records your microphone and the meeting app's sound as two separate tracks, so the
   transcript knows what you said and what the others said.
 - Transcribes English, Russian and Hebrew with Whisper.
@@ -11,8 +12,7 @@ summary, entirely on your Mac. No account, no cloud. Written in Rust.
 - Keeps everything as plain files in `~/Meetings`.
 
 **Status: early.** It has been tested with simulated meetings and played audio, not
-yet with long real calls. Not built yet: detecting meetings by itself, a hotkey,
-smaller audio files, automatic cleanup, and telling the other speakers apart. The
+yet with long real calls. Not built yet: a hotkey, smaller audio files, automatic cleanup, and telling the other speakers apart. The
 plan is in [docs/spec.md](docs/spec.md).
 
 > **Ask before you record.** In many places, recording a conversation without
@@ -44,9 +44,10 @@ Then:
 
 ## Use
 
-Click ◉ in the menu bar and choose **Start Recording**. The first time, macOS asks for
-access to the microphone and to system audio. Choose **Stop Recording** when done; the
-transcript and summary follow by themselves.
+When a call begins, a small window asks whether to record it. When the call ends, it
+asks whether to stop, and stops after a minute without an answer. You can also start and
+stop at any time from ◉ in the menu bar. The first time, macOS asks for access to the
+microphone and to system audio. The transcript and summary follow by themselves.
 
 The app records the meeting app that is using the microphone (Zoom, Teams, Slack,
 WhatsApp, Telegram or Chrome), or all sound if there is none. Each meeting is a folder:

@@ -1,6 +1,7 @@
 //! Domain and use cases. No macOS, file system or model code belongs here.
 
 mod config;
+mod detection;
 mod language;
 mod meeting;
 mod ports;
@@ -12,6 +13,7 @@ mod transcribing;
 mod transcript;
 
 pub use config::{Config, ModelFile, SpeechModels};
+pub use detection::{MeetingDetector, Suggestion};
 pub use language::Language;
 pub use meeting::{Meeting, MeetingApp, MeetingStatus, Source, choose_source};
 pub use ports::{

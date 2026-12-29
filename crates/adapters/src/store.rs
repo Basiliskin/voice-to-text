@@ -4,11 +4,14 @@ use std::{
     io::BufWriter,
     path::{Path, PathBuf},
 };
-use voice_to_text_core::{Frame, Meeting, MeetingStatus, MeetingStore, SAMPLE_RATE, TrackWriter};
+use voice_to_text_core::{
+    Frame, Meeting, MeetingLibrary, MeetingStatus, MeetingStore, SAMPLE_RATE, TrackFiles, TrackWriter, Transcript,
+};
 
 const MEETING_FILE: &str = "meeting.toml";
 const ME: &str = "me.wav";
 const OTHERS: &str = "others.wav";
+const TRANSCRIPT: &str = "transcript.md";
 
 /// One plain folder per Meeting.
 pub struct FileStore {
@@ -32,11 +35,7 @@ impl FileStore {
         // While another process records, its Meeting is not interrupted.
         let Some(_lock) = self.lock()? else { return Ok(vec![]) };
         let mut recovered = Vec::new();
-        for entry in fs::read_dir(&self.root)? {
-            let folder = entry?.path();
-            // Folders that are not ours, or were edited by hand into something else, are left alone.
-            let Ok(text) = fs::read_to_string(folder.join(MEETING_FILE)) else { continue };
-            let Ok(mut meeting) = toml::from_str::<Meeting>(&text) else { continue };
+        for (folder, mut meeting) in self.meetings()? {
             if meeting.status == MeetingStatus::Recording {
                 meeting.status = MeetingStatus::Interrupted;
                 let audio = hound::WavReader::open(folder.join(ME)).ok();
@@ -46,6 +45,31 @@ impl FileStore {
             }
         }
         Ok(recovered)
+    }
+
+    /// Finished recordings without a transcript, oldest first.
+    pub fn untranscribed(&self) -> Result<Vec<PathBuf>> {
+        let pending = |(folder, meeting): (PathBuf, Meeting)| {
+            let waiting = meeting.status != MeetingStatus::Recording && !folder.join(TRANSCRIPT).exists();
+            waiting.then_some(folder)
+        };
+        Ok(self.meetings()?.into_iter().filter_map(pending).collect())
+    }
+
+    /// Folders that are not ours, or were edited by hand into something else, are left out.
+    fn meetings(&self) -> Result<Vec<(PathBuf, Meeting)>> {
+        if !self.root.exists() {
+            return Ok(vec![]);
+        }
+        let mut meetings = Vec::new();
+        for entry in fs::read_dir(&self.root)? {
+            let folder = entry?.path();
+            if let Ok(meeting) = self.load(&folder) {
+                meetings.push((folder, meeting));
+            }
+        }
+        meetings.sort_by(|a, b| a.1.started_at.cmp(&b.1.started_at));
+        Ok(meetings)
     }
 
     /// Held while recording. The system releases it even if the process crashes.
@@ -82,11 +106,31 @@ impl MeetingStore for FileStore {
     }
 
     fn save(&self, folder: &Path, meeting: &Meeting) -> Result<()> {
-        // Written aside and renamed, so a crash cannot leave half a file.
-        let (path, temporary) = (folder.join(MEETING_FILE), folder.join(".meeting.toml.new"));
-        fs::write(&temporary, toml::to_string(meeting)?)?;
-        fs::rename(&temporary, &path).with_context(|| format!("cannot write {}", path.display()))
+        replace(&folder.join(MEETING_FILE), &toml::to_string(meeting)?)
     }
+}
+
+impl MeetingLibrary for FileStore {
+    fn load(&self, folder: &Path) -> Result<Meeting> {
+        let path = folder.join(MEETING_FILE);
+        let text = fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        toml::from_str(&text).with_context(|| format!("invalid contents in {}", path.display()))
+    }
+
+    fn tracks(&self, folder: &Path) -> TrackFiles {
+        TrackFiles { me: folder.join(ME), others: folder.join(OTHERS) }
+    }
+
+    fn save_transcript(&self, folder: &Path, transcript: &Transcript) -> Result<()> {
+        replace(&folder.join(TRANSCRIPT), &transcript.to_string())
+    }
+}
+
+/// Written aside and renamed, so a crash cannot leave half a file.
+fn replace(path: &Path, contents: &str) -> Result<()> {
+    let temporary = path.with_extension("new");
+    fs::write(&temporary, contents)?;
+    fs::rename(&temporary, path).with_context(|| format!("cannot write {}", path.display()))
 }
 
 type Wav = hound::WavWriter<BufWriter<File>>;
@@ -135,7 +179,23 @@ mod tests {
     }
 
     fn load(folder: &Path) -> Meeting {
-        toml::from_str(&fs::read_to_string(folder.join(MEETING_FILE)).unwrap()).unwrap()
+        FileStore::new("").load(folder).unwrap()
+    }
+
+    #[test]
+    fn a_meeting_waits_until_it_has_a_transcript() {
+        let root = tempfile::tempdir().unwrap();
+        let store = FileStore::new(root.path());
+        fs::create_dir(root.path().join("not a meeting")).unwrap();
+        let (folder, _tracks) = store.create(&meeting()).unwrap();
+        assert!(store.untranscribed().unwrap().is_empty(), "still recording");
+        let mut finished = meeting();
+        finished.finish(5);
+        store.save(&folder, &finished).unwrap();
+        assert_eq!(store.untranscribed().unwrap(), std::slice::from_ref(&folder));
+        let transcript = Transcript::merge(voice_to_text_core::Language::English, vec![], vec![]);
+        store.save_transcript(&folder, &transcript).unwrap();
+        assert!(store.untranscribed().unwrap().is_empty());
     }
 
     #[test]

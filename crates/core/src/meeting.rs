@@ -1,4 +1,4 @@
-use crate::AudioProcess;
+use crate::{AudioProcess, Language};
 use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -49,12 +49,15 @@ pub struct Meeting {
     pub started_at: ZonedDateTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<u64>,
+    /// Set by the user when detection gets it wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
     pub source: Source,
 }
 
 impl Meeting {
     pub fn begin(source: Source, started_at: ZonedDateTime) -> Self {
-        Self { status: MeetingStatus::Recording, started_at, duration_seconds: None, source }
+        Self { status: MeetingStatus::Recording, started_at, duration_seconds: None, language: None, source }
     }
 
     pub fn finish(&mut self, duration_seconds: u64) {

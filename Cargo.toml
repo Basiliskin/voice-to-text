@@ -18,3 +18,9 @@ serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+
+# Signal processing is unusably slow without optimization, also in tests.
+[profile.dev.package."*"]
+opt-level = 3
+[profile.dev.package.voice-to-text-adapters]
+opt-level = 3

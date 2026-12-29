@@ -1,12 +1,21 @@
 //! Domain and use cases. No macOS, file system or model code belongs here.
 
 mod config;
+mod language;
 mod meeting;
 mod ports;
 mod recording;
 mod resample;
+mod transcribing;
+mod transcript;
 
-pub use config::Config;
+pub use config::{Config, ModelFile, SpeechModels};
+pub use language::Language;
 pub use meeting::{Meeting, MeetingApp, MeetingStatus, Source, choose_source};
-pub use ports::{AudioCapture, AudioProcess, CaptureStream, Clock, Frame, MeetingStore, TrackWriter};
+pub use ports::{
+    AudioCapture, AudioProcess, CaptureStream, Clock, Frame, MeetingLibrary, MeetingStore, SpeechRecognizer,
+    TrackFiles, TrackWriter,
+};
 pub use recording::{RecordingStatus, SAMPLE_RATE, record_meeting};
+pub use transcribing::{RecognizedSpeech, transcribe_meeting};
+pub use transcript::{Line, Segment, Speaker, Transcript};

@@ -1,14 +1,15 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use std::{
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
-use voice_to_text_adapters::{CoreAudio, FileStore, SystemClock, load_config};
-use voice_to_text_core::{AudioCapture, Config, Source, choose_source, record_meeting};
+use voice_to_text_adapters::{CoreAudio, FileStore, SystemClock, Whisper, load_config};
+use voice_to_text_core::{AudioCapture, Config, Source, choose_source, record_meeting, transcribe_meeting};
 
 /// Records meetings on this Mac.
 #[derive(Parser)]
@@ -29,6 +30,8 @@ enum Command {
         #[arg(long)]
         seconds: Option<u64>,
     },
+    /// Write the transcript of the given meeting folders, or of all that have none yet
+    Transcribe { folders: Vec<PathBuf> },
     /// Show the apps macOS knows as audio users, and who is using the microphone
     Apps,
 }
@@ -37,6 +40,7 @@ fn main() -> Result<()> {
     let config = load_config()?;
     match Arguments::parse().command {
         Command::Record { app, seconds } => record(&config, app.as_deref(), seconds.map(Duration::from_secs)),
+        Command::Transcribe { folders } => transcribe(&config, folders),
         Command::Apps => {
             for p in CoreAudio.processes()? {
                 println!("{} {}", if p.uses_microphone { "mic" } else { "   " }, p.bundle_id);
@@ -73,5 +77,33 @@ fn record(config: &Config, app: Option<&str>, limit: Option<Duration>) -> Result
         interrupted.load(Ordering::Relaxed) || limit.is_some_and(|limit| status.elapsed >= limit)
     })?;
     println!("Saved {}", folder.display());
+    Ok(())
+}
+
+fn transcribe(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
+    let store = FileStore::new(&config.meetings_dir);
+    if folders.is_empty() {
+        folders = store.untranscribed()?;
+    }
+    let whisper = Whisper::new(config.speech_models.clone());
+    let mut failed = 0;
+    for folder in &folders {
+        let started = std::time::Instant::now();
+        match transcribe_meeting(&store, &whisper, folder) {
+            Ok(transcript) => println!(
+                "{}: {:?}, {} lines, {:.0} s",
+                folder.display(),
+                transcript.language,
+                transcript.lines.len(),
+                started.elapsed().as_secs_f64()
+            ),
+            // One broken meeting must not hold up the others.
+            Err(error) => {
+                eprintln!("{}: {error:#}", folder.display());
+                failed += 1;
+            }
+        }
+    }
+    ensure!(failed == 0, "{failed} of {} meetings failed", folders.len());
     Ok(())
 }

@@ -1,8 +1,16 @@
 # voice-to-text
 
-A menu bar app that records meetings on this Mac. Transcripts and summaries, made
-entirely on the Mac, come next: see [docs/spec.md](docs/spec.md). Terms are defined
+A menu bar app that records meetings and transcribes them, entirely on this Mac.
+Summaries come next: see [docs/spec.md](docs/spec.md). Terms are defined
 in [GLOSSARY.md](GLOSSARY.md).
+
+## Set up
+
+The app never uses the network. Download the speech models (2.5 GB) once:
+
+    hf download ggerganov/whisper.cpp ggml-large-v3-turbo-q8_0.bin
+    hf download ivrit-ai/whisper-large-v3-turbo-ggml ggml-model.bin
+    hf download ggml-org/whisper-vad ggml-silero-v6.2.0.bin
 
 ## Use
 
@@ -19,7 +27,13 @@ Each Meeting is a folder in `~/Meetings`:
 |---|---|
 | `me.wav` | Your microphone |
 | `others.wav` | The Meeting App's sound |
+| `transcript.md` | What was said, by "Me" and "Others" |
 | `meeting.toml` | Start, duration, source and status |
+
+Transcription starts by itself when nothing is being recorded, and pauses for a new
+recording. English, Russian and Hebrew are detected. If the detection is wrong, add
+`language = "hebrew"` above the `source` lines in `meeting.toml` and run
+`voice-to-text transcribe FOLDER`.
 
 After a crash, the next start marks the recording `interrupted` and keeps its audio.
 
@@ -31,6 +45,7 @@ the built-in list (Zoom, Teams, Slack, WhatsApp, Telegram, Chrome).
     meetings_dir = "~/Meetings"
     meeting_apps = [{ name = "Zoom", bundle_prefix = "us.zoom." }]
 
+The `voice-to-text` tool is in `build/Voice to Text.app/Contents/MacOS/`.
 `voice-to-text apps` prints the bundle IDs of running apps that use audio.
 
 ## Development

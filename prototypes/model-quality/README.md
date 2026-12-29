@@ -34,6 +34,24 @@ misleading. With 8 clips per language, differences of a few points mean little.
   One 4-second Hebrew clip was still taken for English by the general model.
 - Speed with preparation: roughly 12-14x real time on dense speech.
 
+## TinyASR compared (2026-12-29)
+
+60 FLEURS test clips per language, plain WER. "Noisy" adds noise at 10 dB and 16 kbps
+Opus. Whisper is what the app uses: turbo for en/ru, ivrit-ai for he.
+
+| Clips | TinyASR en / ru / he | Whisper en / ru / he |
+|---|---|---|
+| Clean | 6.6% / 6.6% / 22.1% | 5.0% / 4.0% / 18.9% |
+| Noisy | 15.5% / 11.6% / 34.5% | 8.4% / 9.8% / 31.2% |
+
+All gaps except noisy Russian are larger than chance (95% bootstrap range).
+TinyASR did the 20-minute recording in 11 s using 0.4 GB (Whisper: 93 s, 1.4 GB).
+
+**Kept Whisper**, since accuracy matters more than speed after a meeting. TinyASR also
+wrote speaker echo as my words, often misheard, so the repeated-line filter can miss
+it, and turned 400,000 into 4000 in Hebrew. Reconsider it for live captions or if
+Whisper is too heavy on 16 GB. It is GPL-3.0.
+
 ## Summary findings
 
 Both models handled changed dates, rejected ideas and tasks without an owner in all

@@ -2,6 +2,7 @@
 
 mod menu_bar;
 mod recorder;
+mod transcriber;
 
 fn main() -> anyhow::Result<()> {
     menu_bar::run(recorder::Recorder::new(voice_to_text_adapters::load_config()?))

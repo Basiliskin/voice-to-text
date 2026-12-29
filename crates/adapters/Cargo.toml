@@ -20,6 +20,7 @@ rtrb = "0.3"
 serde.workspace = true
 toml = "1"
 voice-to-text-core.workspace = true
+whisper-rs = { version = "0.16", features = ["metal"] }
 
 [dev-dependencies]
 tempfile = "3"

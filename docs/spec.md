@@ -17,7 +17,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 |---|---|
 | Start and stop | When a listed app starts using the microphone, ask whether to record. When it stops, ask whether to stop; with no answer in about a minute, stop. Manual controls and a global hotkey always work. |
 | Capture | Microphone and meeting app on two separate tracks. All system sound is a selectable fallback. |
-| Echo | Raw tracks are never altered. Echo is removed during processing, using the Others Track as reference. "Me" lines that nearly repeat a simultaneous "Others" line are dropped. |
+| Echo | Raw tracks are never altered. "Me" lines that nearly repeat a simultaneous "Others" line are dropped. An adaptive echo canceller was built and removed: in simulated meetings it never helped, and with loud echo it muted real speech. |
 | Languages | English, Russian, Hebrew. One main language per meeting, detected automatically, with a manual override. |
 | Speech model | Whisper large-v3-turbo (q8) for English and Russian, ivrit-ai's turbo fine-tune for Hebrew, through whisper.cpp in a separate worker process. The general model picks the language once per meeting, from speech only, among the three. |
 | Speech preparation | Even out loudness, detect speech, transcribe only the detected parts. Required: without it Whisper invents text during silence and quiet speakers are lost. |

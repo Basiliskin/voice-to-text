@@ -1,9 +1,12 @@
 //! What the use cases need from the outside world.
 
-use crate::{Meeting, Source};
+use crate::{Language, Meeting, RecognizedSpeech, Source, Transcript};
 use anyhow::Result;
 use jiff::ZonedDateTime;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// One moment of both tracks. Keeping them together keeps them in sync.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -36,7 +39,7 @@ pub trait CaptureStream {
 pub trait MeetingStore {
     /// Creates the Meeting's folder and its empty tracks.
     fn create(&self, meeting: &Meeting) -> Result<(PathBuf, Box<dyn TrackWriter>)>;
-    fn save(&self, folder: &std::path::Path, meeting: &Meeting) -> Result<()>;
+    fn save(&self, folder: &Path, meeting: &Meeting) -> Result<()>;
 }
 
 pub trait TrackWriter {
@@ -50,4 +53,22 @@ pub trait Clock {
     /// Time since some fixed moment, not counting time the Mac was asleep.
     fn elapsed(&self) -> Duration;
     fn sleep(&self, duration: Duration);
+}
+
+/// Finished recordings and what was made from them.
+pub trait MeetingLibrary {
+    fn load(&self, folder: &Path) -> Result<Meeting>;
+    fn tracks(&self, folder: &Path) -> TrackFiles;
+    fn save_transcript(&self, folder: &Path, transcript: &Transcript) -> Result<()>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackFiles {
+    pub me: PathBuf,
+    pub others: PathBuf,
+}
+
+pub trait SpeechRecognizer {
+    /// Detects the language when none is given.
+    fn recognize(&self, tracks: &TrackFiles, language: Option<Language>) -> Result<RecognizedSpeech>;
 }

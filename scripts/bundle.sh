@@ -8,8 +8,9 @@ target=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,s
 app="build/Voice to Text.app"
 mkdir -p "$app/Contents/MacOS"
 cp packaging/Info.plist "$app/Contents/Info.plist"
-cp "$target/release/voice-to-text-app" "$app/Contents/MacOS/"
+cp "$target/release/voice-to-text-app" "$target/release/voice-to-text" "$app/Contents/MacOS/"
 identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+codesign --force --sign "${identity:?no Apple Development certificate in the keychain}" "$app/Contents/MacOS/voice-to-text"
 codesign --force --sign "${identity:?no Apple Development certificate in the keychain}" "$app"
 codesign --verify --strict "$app"
 echo "Built $app"

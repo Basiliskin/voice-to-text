@@ -15,5 +15,5 @@ pub use clock::SystemClock;
 pub use conditions::current_conditions;
 pub use config::{load_config, load_prompt};
 pub use llama::LlamaServer;
-pub use speech::Whisper;
+pub use speech::{Nemotron, Whisper};
 pub use store::{FileStore, OldAudio};

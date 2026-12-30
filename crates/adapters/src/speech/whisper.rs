@@ -35,15 +35,15 @@ impl Whisper {
 }
 
 impl SpeechRecognizer for Whisper {
-    fn recognize(&self, tracks: &TrackFiles, language: Option<Language>) -> Result<RecognizedSpeech> {
+    fn recognize(&self, tracks: &TrackFiles, changes: &[f64], language: Option<Language>) -> Result<RecognizedSpeech> {
         // All models are looked up first, so a missing one is reported before the long work.
         let general = models::locate(&self.models.general)?;
         let hebrew = models::locate(&self.models.hebrew)?;
         let detector = models::locate(&self.models.detector)?;
 
         let mut detector = WhisperVadContext::new(path(&detector)?, WhisperVadContextParams::default())?;
-        let me = Speech::find(&mut detector, audio::load(&tracks.me)?)?;
-        let others = Speech::find(&mut detector, audio::load(&tracks.others)?)?;
+        let me = Speech::find(&mut detector, audio::load(&tracks.me)?, &[])?;
+        let others = Speech::find(&mut detector, audio::load(&tracks.others)?, changes)?;
 
         let mut model = Model::load(&general)?;
         let language = match language {
@@ -63,7 +63,7 @@ impl SpeechRecognizer for Whisper {
 }
 
 impl Speech {
-    fn find(detector: &mut WhisperVadContext, mut samples: Vec<f32>) -> Result<Self> {
+    fn find(detector: &mut WhisperVadContext, mut samples: Vec<f32>, changes: &[f64]) -> Result<Self> {
         if samples.is_empty() {
             return Ok(Self { samples, chunks: vec![] });
         }
@@ -76,23 +76,35 @@ impl Speech {
         let spoken = (0..found.num_segments())
             .filter_map(|i| found.get_segment(i))
             .map(|segment| position(segment.start)..position(segment.end));
-        let chunks = join(spoken);
+        let cuts: Vec<usize> = changes.iter().map(|seconds| (seconds * RATE as f64) as usize).collect();
+        let chunks = join(spoken, &cuts);
         Ok(Self { samples, chunks })
     }
 }
 
 /// Joins stretches of speech separated by short pauses, up to the size of a chunk.
-fn join(spoken: impl Iterator<Item = Range<usize>>) -> Vec<Range<usize>> {
+/// Never across one of the cuts, which are in order.
+fn join(spoken: impl Iterator<Item = Range<usize>>, cuts: &[usize]) -> Vec<Range<usize>> {
     let mut chunks: Vec<Range<usize>> = Vec::new();
-    for next in spoken.filter(|range| !range.is_empty()) {
+    for next in spoken.flat_map(|range| split(range, cuts)).filter(|range| !range.is_empty()) {
         match chunks.last_mut() {
-            Some(last) if next.start < last.end + MAX_PAUSE && next.end - last.start <= MAX_CHUNK => {
+            Some(last)
+                if !cuts.iter().any(|cut| (last.end..=next.start).contains(cut))
+                    && next.start < last.end + MAX_PAUSE
+                    && next.end - last.start <= MAX_CHUNK =>
+            {
                 last.end = next.end
             }
             _ => chunks.push(next),
         }
     }
     chunks
+}
+
+fn split(range: Range<usize>, cuts: &[usize]) -> Vec<Range<usize>> {
+    let inside = cuts.iter().copied().filter(|cut| range.contains(cut));
+    let ends = inside.clone().chain([range.end]);
+    [range.start].into_iter().chain(inside).zip(ends).map(|(from, to)| from..to).collect()
 }
 
 struct Model {
@@ -184,6 +196,9 @@ mod tests {
     fn short_pauses_do_not_split_but_long_speech_does() {
         let s = |from: f32, to: f32| (from * RATE as f32) as usize..(to * RATE as f32) as usize;
         let spoken = [s(0.0, 2.0), s(2.5, 4.0), s(10.0, 30.0), s(30.5, 40.0)];
-        assert_eq!(join(spoken.into_iter()), [s(0.0, 4.0), s(10.0, 30.0), s(30.5, 40.0)]);
+        assert_eq!(join(spoken.clone().into_iter(), &[]), [s(0.0, 4.0), s(10.0, 30.0), s(30.5, 40.0)]);
+        let cuts = [2 * RATE, 7 * RATE, 20 * RATE];
+        let cut = [s(0.0, 2.0), s(2.5, 4.0), s(10.0, 20.0), s(20.0, 40.0)];
+        assert_eq!(join(spoken.into_iter(), &cuts), cut);
     }
 }

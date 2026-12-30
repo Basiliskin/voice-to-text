@@ -1,6 +1,6 @@
 //! What the use cases need from the outside world.
 
-use crate::{Language, Meeting, Notes, RecognizedSpeech, Source, Summary, Transcript};
+use crate::{Language, Meeting, Notes, RecognizedSpeech, Source, Summary, Transcript, Turn};
 use anyhow::Result;
 use jiff::ZonedDateTime;
 use std::{
@@ -72,8 +72,14 @@ pub struct TrackFiles {
 }
 
 pub trait SpeechRecognizer {
-    /// Detects the language when none is given.
-    fn recognize(&self, tracks: &TrackFiles, language: Option<Language>) -> Result<RecognizedSpeech>;
+    /// Detects the language when none is given. No line of the others crosses one of the
+    /// `changes`, in seconds.
+    fn recognize(&self, tracks: &TrackFiles, changes: &[f64], language: Option<Language>) -> Result<RecognizedSpeech>;
+}
+
+pub trait SpeakerSeparator {
+    /// Finds when each voice on a track speaks. Voices may overlap.
+    fn separate(&self, track: &Path) -> Result<Vec<Turn>>;
 }
 
 pub trait Summarizer {

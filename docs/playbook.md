@@ -14,7 +14,7 @@ this in the repository folder, or add it to `~/.zshrc` with the full path:
 
 1. Start a recording, talk for a minute while a video plays, and stop.
 2. Wait for `summary.md` in the new folder in `~/Meetings`.
-3. Check that `transcript.md` has your words as "Me" and the video as "Others".
+3. Check that `transcript.md` has your words as "Me" and the video as "Speaker 1" and so on.
 
 Wear headphones if you can. On speakers the microphone also hears the others. Lines
 that repeat them are removed, but this has only been tested with simulated echo.
@@ -48,6 +48,8 @@ sound is only stopped by hand.
 | Problem | What to do |
 |---|---|
 | Wrong words or names | Correct `transcript.md`, then `voice-to-text summarize FOLDER` |
+| Names instead of "Speaker 1" | In `transcript.md`, replace every `Speaker 1:` with `Anna:`, then `voice-to-text summarize FOLDER` |
+| One person got two numbers | Replace one with the other in `transcript.md`, then `voice-to-text summarize FOLDER` |
 | Wrong language | Add `language = "hebrew"` to `meeting.toml`, then `voice-to-text process FOLDER` |
 | Summary in another language | Add `summary_language = "russian"` to `meeting.toml`, then `voice-to-text summarize FOLDER` |
 | Item marked "unverified" | The transcript has no line at that time. Do not rely on the item |
@@ -94,6 +96,7 @@ These are the defaults, except that the list of apps is shortened. Setting
     general = { repo = "ggerganov/whisper.cpp", file = "ggml-large-v3-turbo-q8_0.bin" }
     hebrew = { repo = "ivrit-ai/whisper-large-v3-turbo-ggml", file = "ggml-model.bin" }
     detector = { repo = "ggml-org/whisper-vad", file = "ggml-silero-v6.2.0.bin" }
+    speakers = { repo = "altunenes/parakeet-rs", file = "nemotron-3-diarization/nemotron3_diar_v3.onnx" }
 
 To change what the summary model is told, edit a copy of the built-in prompt. Keep
 `{language}` in it:

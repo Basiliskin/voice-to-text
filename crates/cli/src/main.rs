@@ -8,7 +8,9 @@ use std::{
     },
     time::Duration,
 };
-use voice_to_text_adapters::{CoreAudio, FileStore, LlamaServer, SystemClock, Whisper, load_config, load_prompt};
+use voice_to_text_adapters::{
+    CoreAudio, FileStore, LlamaServer, Nemotron, SystemClock, Whisper, load_config, load_prompt,
+};
 use voice_to_text_core::{
     AudioCapture, Clock, Config, DEFAULT_PROMPT, Source, choose_source, record_meeting, summarize_meeting,
     transcribe_meeting,
@@ -112,9 +114,10 @@ fn transcribe(config: &Config, mut folders: Vec<PathBuf>) -> Result<()> {
     if folders.is_empty() {
         folders = store.untranscribed()?;
     }
+    let nemotron = Nemotron::new(config.speech_models.speakers.clone());
     let whisper = Whisper::new(config.speech_models.clone());
     for_each(&folders, |folder| {
-        let transcript = transcribe_meeting(&store, &whisper, folder)?;
+        let transcript = transcribe_meeting(&store, &nemotron, &whisper, folder)?;
         Ok(format!("transcript in {:?}, {} lines", transcript.language, transcript.lines.len()))
     })
 }

@@ -12,15 +12,19 @@ pub struct Segment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaker {
     Me,
+    /// One of the others, counted from 1.
+    Numbered(usize),
+    /// Someone else, not known who.
     Others,
 }
 
 impl fmt::Display for Speaker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Me => "Me",
-            Self::Others => "Others",
-        })
+        match self {
+            Self::Me => f.write_str("Me"),
+            Self::Numbered(number) => write!(f, "Speaker {number}"),
+            Self::Others => f.write_str("Others"),
+        }
     }
 }
 
@@ -43,13 +47,13 @@ const ECHO_SIMILARITY: f64 = 0.7;
 
 impl Transcript {
     /// Joins both tracks in time order, without "Me" lines that only echo the others.
-    pub fn merge(language: Language, me: Vec<Segment>, others: Vec<Segment>) -> Self {
+    pub fn merge(language: Language, me: Vec<Segment>, others: Vec<(Speaker, Segment)>) -> Self {
         let mut lines: Vec<Line> = me
             .into_iter()
             .filter(|segment| !is_echo(segment, &others))
             .map(|segment| Line { speaker: Speaker::Me, segment })
             .collect();
-        lines.extend(others.iter().cloned().map(|segment| Line { speaker: Speaker::Others, segment }));
+        lines.extend(others.into_iter().map(|(speaker, segment)| Line { speaker, segment }));
         lines.retain(|line| !line.segment.text.trim().is_empty());
         lines.sort_by(|a, b| a.segment.from.total_cmp(&b.segment.from));
         Self { language, lines }
@@ -72,9 +76,9 @@ impl fmt::Display for Transcript {
     }
 }
 
-fn is_echo(me: &Segment, others: &[Segment]) -> bool {
+fn is_echo(me: &Segment, others: &[(Speaker, Segment)]) -> bool {
     let mut heard: HashMap<String, usize> = HashMap::new();
-    for other in others.iter().filter(|o| o.from - ECHO_SLACK < me.to && o.to + ECHO_SLACK > me.from) {
+    for other in others.iter().map(|(_, o)| o).filter(|o| o.from - ECHO_SLACK < me.to && o.to + ECHO_SLACK > me.from) {
         words(&other.text).for_each(|w| *heard.entry(w).or_default() += 1);
     }
     let (mut total, mut repeated) = (0, 0);
@@ -102,6 +106,7 @@ mod tests {
     }
 
     fn merged(me: Vec<Segment>, others: Vec<Segment>) -> Vec<(Speaker, String)> {
+        let others = others.into_iter().map(|segment| (Speaker::Others, segment)).collect();
         let lines = Transcript::merge(Language::English, me, others).lines;
         lines.into_iter().map(|l| (l.speaker, l.segment.text)).collect()
     }
@@ -133,8 +138,12 @@ mod tests {
 
     #[test]
     fn renders_markdown() {
-        let transcript = Transcript::merge(Language::Hebrew, vec![say(3725.9, 3727.0, " שלום ")], vec![]);
-        assert_eq!(transcript.to_string(), "# Transcript\n\nLanguage: Hebrew\n\n[01:02:05] **Me:** שלום\n");
+        let others = vec![(Speaker::Numbered(2), say(3730.0, 3731.0, "כן"))];
+        let transcript = Transcript::merge(Language::Hebrew, vec![say(3725.9, 3727.0, " שלום ")], others);
+        assert_eq!(
+            transcript.to_string(),
+            "# Transcript\n\nLanguage: Hebrew\n\n[01:02:05] **Me:** שלום\n\n[01:02:10] **Speaker 2:** כן\n"
+        );
         assert!(Transcript::merge(Language::English, vec![], vec![]).to_string().contains("No speech"));
     }
 }

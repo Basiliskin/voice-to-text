@@ -21,7 +21,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | Languages | English, Russian, Hebrew. One main language per meeting, detected automatically, with a manual override. |
 | Speech model | Whisper large-v3-turbo (q8) for English and Russian, ivrit-ai's turbo fine-tune for Hebrew, through whisper.cpp in a separate worker process. The general model picks the language once per meeting, from speech only, among the three. |
 | Speech preparation | Even out loudness, detect speech, transcribe only the detected parts. Required: without it Whisper invents text during silence and quiet speakers are lost. |
-| Speakers | "Me" plus numbered speakers, named by hand in the meeting folder. |
+| Speakers | "Me" plus numbered speakers, named by hand in `transcript.md`. NVIDIA's Nemotron 3 Diarization (up to 8 voices) finds who speaks when on the Others Track, through ONNX Runtime inside the app bundle. Audio is cut where the speaker changes before it is transcribed, so a line belongs to one person. |
 | Summary model | Gemma 4 E4B, 4-bit GGUF, run by a `llama-server` child process bound to localhost, with output forced into a JSON schema. It thinks before answering: without that it kept outdated decisions when merging. |
 | Summary format | Overview, topics, decisions, action items (owner, due date, timestamp), open questions. English by default, override per meeting. The prompt is an editable file. |
 | Summary safety | Every decision and action item cites a timestamp. One that does not exist is marked "unverified". Missing owners and dates are "not stated". Empty sections say "none". |
@@ -34,7 +34,9 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Processing steps
 
-`transcribe -> separate speakers -> summarize -> compress`
+`separate speakers -> transcribe -> summarize -> compress`
+
+The first two make one result, the transcript.
 
 Each step saves its result in the meeting folder. A restart continues after the
 last finished step, and a re-run repeats only the steps that depend on what

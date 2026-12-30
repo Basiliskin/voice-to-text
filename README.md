@@ -6,13 +6,14 @@ summary, entirely on your Mac. No account, no cloud. Written in Rust.
 - Notices when a meeting app starts using the microphone, and asks whether to record.
 - Records your microphone and the meeting app's sound as two separate tracks, so the
   transcript knows what you said and what the others said.
+- Tells up to eight others apart as Speaker 1, Speaker 2 and so on. You can name them.
 - Transcribes English, Russian and Hebrew with Whisper.
 - Writes a summary with decisions, action items and open questions, each with the
   time it was said, using Gemma through llama.cpp.
 - Keeps everything as plain files in `~/Meetings`.
 
 **Status: early.** It has been tested with simulated meetings and played audio, not
-yet with long real calls. Not built yet: telling the other speakers apart. The plan is in [docs/spec.md](docs/spec.md).
+yet with long real calls. The plan is in [docs/spec.md](docs/spec.md).
 
 > **Ask before you record.** In many places, recording a conversation without
 > everyone's consent is illegal. The app does not tell the other participants.
@@ -29,11 +30,12 @@ yet with long real calls. Not built yet: telling the other speakers apart. The p
 
 ## Install
 
-There is no ready-made download; you build the app yourself. The models take 7.5 GB:
+There is no ready-made download; you build the app yourself. The models take 8 GB:
 
     hf download ggerganov/whisper.cpp ggml-large-v3-turbo-q8_0.bin
     hf download ivrit-ai/whisper-large-v3-turbo-ggml ggml-model.bin
     hf download ggml-org/whisper-vad ggml-silero-v6.2.0.bin
+    hf download altunenes/parakeet-rs nemotron-3-diarization/nemotron3_diar_v3.onnx
     hf download unsloth/gemma-4-E4B-it-GGUF gemma-4-E4B-it-Q4_K_M.gguf
 
 Then:
@@ -54,7 +56,7 @@ WhatsApp, Telegram or Chrome), or all sound if there is none. Each meeting is a 
 | File | Contents |
 |---|---|
 | `summary.md` | Overview, topics, decisions, action items, open questions |
-| `transcript.md` | What was said, by "Me" and "Others" |
+| `transcript.md` | What was said, by "Me", "Speaker 1", "Speaker 2" and so on |
 | `me.caf`, `others.caf` | Your microphone, and the meeting app's sound. `.wav` until processed |
 | `meeting.toml` | Start, duration, source and status |
 

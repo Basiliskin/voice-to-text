@@ -19,6 +19,8 @@ objc2-core-audio-types = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "ps"] }
+# Loads ONNX Runtime from the app bundle at run time.
+parakeet-rs = { version = "0.5", default-features = false, features = ["cpu", "load-dynamic", "sortformer"] }
 rtrb = "0.3"
 serde.workspace = true
 # The model writes fields in the order of the schema.

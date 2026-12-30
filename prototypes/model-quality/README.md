@@ -52,6 +52,26 @@ wrote speaker echo as my words, often misheard, so the repeated-line filter can 
 it, and turned 400,000 into 4000 in Hebrew. Reconsider it for live captions or if
 Whisper is too heavy on 16 GB. It is GPL-3.0.
 
+## Telling speakers apart (2026-12-30)
+
+Share of turns (1 s or longer) given to the right person:
+
+| Recordings | speakrs 0.8 (pyannote community-1) | Nemotron 3 Diarization |
+|---|---|---|
+| 6 real English meetings (AMI) | 77% | **88%** |
+| 12 Russian, 2-5 people, joined from audiobooks | 77% | **99.7%** |
+| 24 Hebrew, 2-3 people, joined from FLEURS | 69% | **76%** |
+| Czech / Croatian / Polish, joined from speeches | 94 / 94 / 92% | **96 / 96 / 93%** |
+
+- The Hebrew labels are partly wrong: both models agree that some FLEURS recordings of
+  one sentence, said to be by different people, are by the same one.
+- Nemotron also won on VoxConverse, but was trained on it, so that does not count.
+- 39 minutes took 64 s and 1.6 GB on the processor alone. ONNX Runtime is needed.
+- Cutting the audio where the speaker changes, before Whisper, is worth its cost.
+  Hebrew words found rose from 69% to 81%; lines mixing two people fell from 21% to 13%
+  (AMI), 22% to 8% (Hebrew) and 9% to 1% (Russian). Whisper takes about 1.8x as long
+  in lively meetings.
+
 ## Summary findings
 
 Both models handled changed dates, rejected ideas and tasks without an owner in all

@@ -30,6 +30,9 @@ The timestamped text of a Meeting, in the Speech Language. Never translated.
 **Speaker**:
 Someone heard in a Meeting: "Me", or a numbered voice the user can name.
 
+**Turn**:
+A stretch of time in which one voice speaks.
+
 **Summary**:
 The structured notes made from a Transcript. May be in another language.
 

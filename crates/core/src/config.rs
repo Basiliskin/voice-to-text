@@ -40,6 +40,8 @@ pub struct SpeechModels {
     pub hebrew: ModelFile,
     /// Finds the parts of a track that contain speech.
     pub detector: ModelFile,
+    /// Tells the voices of the others apart.
+    pub speakers: ModelFile,
 }
 
 fn model(repo: &str, file: &str) -> ModelFile {
@@ -52,6 +54,7 @@ impl Default for SpeechModels {
             general: model("ggerganov/whisper.cpp", "ggml-large-v3-turbo-q8_0.bin"),
             hebrew: model("ivrit-ai/whisper-large-v3-turbo-ggml", "ggml-model.bin"),
             detector: model("ggml-org/whisper-vad", "ggml-silero-v6.2.0.bin"),
+            speakers: model("altunenes/parakeet-rs", "nemotron-3-diarization/nemotron3_diar_v3.onnx"),
         }
     }
 }
